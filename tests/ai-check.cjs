@@ -47,6 +47,6 @@ assert.equal(run(`(()=>{aiState.docs=[{id:'scan',name:'扫描件.pdf',kind:'pdf'
 assert.equal(run(`(()=>{let m=aiBuildMessages('solve','请读图解题','',[],window.__pics);let u=m.at(-1);return Array.isArray(u.content)&&u.content.length===3&&u.content[0].type==='text'&&u.content[1].type==='image_url'&&u.content[1].image_url.url==='data:image/jpeg;base64,AAAA'&&u.content[2].image_url.url==='data:image/jpeg;base64,BBBB'&&m[0].content.includes('附上了 2 张资料原页或插图')&&m[0].content.includes('不要猜测')})()`), true);
 // 浏览器端解析库必须完整内嵌在数据文件中，供离线/单文件按需加载。
 const data = fs.readFileSync(path.join(root, 'js/ai-vendor-data.js'), 'utf8');
-for (const key of ['pdf:', 'pdfWorker:', 'jszip:', 'marked:', 'dompurify:', 'katex:', 'autoRender:']) assert(data.includes(key), 'missing vendor ' + key);
+for (const key of ['pdf:', 'pdfWorker:', 'jszip:', 'marked:', 'dompurify:', 'katex:', 'autoRender:', 'html2canvas:', 'jspdf:']) assert(data.includes(key), 'missing vendor ' + key);
 for (const font of ['KaTeX_Main-Regular.woff2', 'KaTeX_Math-Italic.woff2']) assert(fs.existsSync(path.join(root, 'js/vendor/fonts', font)), font);
 console.log('AI 助教逻辑回归通过：端点、本地/云端鉴权、文件类型、题目答案解析拆分、全文/全历史不截断、多模态图片消息与内嵌依赖。');

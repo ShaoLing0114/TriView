@@ -40,11 +40,11 @@ const AI_MODES = {
   },
   quiz: {
     label: '生成练习', action: '生成练习', short: '出题',
-    placeholder: '可说明题量、题型或难度，如「出 5 道读图选择题，先不给答案」。留空则生成 10 道综合练习。',
-    defaultPrompt: '请根据资料自主出一套练习题（默认 10 题），覆盖资料重点，题型可包括概念判断、选择、填空、读图分析、简答或计算。不要照搬资料原题，可基于相同知识点改变条件或设问。先确保每题条件自洽、答案唯一或评分要点明确。请严格使用两个一级 Markdown 标题组织回答：“## 题目”在前，只放题目；“## 答案与解析”在后，逐题给出答案、关键步骤和易错点。不要在题目部分提前泄露答案。'
+    placeholder: '可说明题量、题型或难度，如「出 5 道带三视图的读图题，先不给答案」。留空则生成 10 道综合练习，可按需配图。',
+    defaultPrompt: '请根据资料自主出一套练习题（默认 10 题），覆盖资料重点，题型可包括概念判断、选择、填空、读图分析、简答或计算。不要照搬资料原题，可基于相同知识点改变条件或设问。先确保每题条件自洽、答案唯一或评分要点明确。请严格使用两个一级 Markdown 标题组织回答：“## 题目”在前，只放题目；“## 答案与解析”在后，逐题给出答案、关键步骤和易错点。不要在题目部分提前泄露答案。需要配图时，请直接用可打印的 SVG 矢量图绘制题目所需的示意图（如三视图、剖视、尺寸标注、几何关系或图表），不要只说“见图”而没有图。SVG 必须写在独立的 ```svg 代码块内，根元素使用 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">，使用 path、line、polyline、polygon、rect、circle、ellipse、text、g 等基础矢量图元；文字标注用 text 并设置 font-size、text-anchor，复杂样式直接写表现属性 fill、stroke、stroke-width、stroke-dasharray，不要依赖 style 标签。不要使用脚本、事件属性、foreignObject、外部图片、外链、动画或位图；所有图形必须与题意和答案一致，细小尺寸要清晰可读。若某题不需要图，就不要生成图；不确定的图形或尺寸不要编造，应在题干中明确说明。图形放在对应题干之后、选项之前，答案与解析中可以为关键图再次配图。'
   }
 };
-const aiState = { settings: null, docs: [], messages: [], mode: 'solve', draft: '', busy: false, abort: null, seq: 0, renderTimer: 0 };
+const aiState = { settings: null, docs: [], messages: [], mode: 'solve', draft: '', busy: false, abort: null, seq: 0, renderTimer: 0, pdfBusy: false };
 const aiVendorPromises = {};
 let aiRenderDepsPromise = null;
 
@@ -440,11 +440,47 @@ function aiBuildMessages(mode, prompt, context, history, images) {
   const userContent = pics.length ? [{ type: 'text', text: prompt }].concat(pics.map(img => ({ type: 'image_url', image_url: { url: img.dataUrl } }))) : prompt;
   return out.concat(past.map(m => ({ role: m.role, content: m.content })), [{ role: 'user', content: userContent }]);
 }
+function aiSanitizeSvg(src) {
+  if (!window.DOMPurify) return '';
+  let raw;
+  try { raw = new DOMParser().parseFromString(String(src || ''), 'image/svg+xml'); } catch { return ''; }
+  if (!raw.documentElement || raw.documentElement.localName !== 'svg' || raw.getElementsByTagName('parsererror').length) return '';
+  // 危险元素连内容整棵丢弃；解析 XML 不会执行脚本，随后再做 DOMPurify 与严格白名单。
+  raw.querySelectorAll('script,foreignObject,iframe,object,embed,image,img,a,use,style,link,meta,audio,video,animate,set,animateTransform,feImage').forEach(el => el.remove());
+  const clean = window.DOMPurify.sanitize(new XMLSerializer().serializeToString(raw.documentElement), {
+    USE_PROFILES: { svg: true, svgFilters: true },
+    FORBID_TAGS: ['script', 'foreignObject', 'iframe', 'object', 'embed', 'image', 'img', 'a', 'use', 'style', 'link', 'meta', 'audio', 'video', 'animate', 'set', 'animateTransform', 'feImage'],
+    FORBID_ATTR: ['href', 'xlink:href', 'src', 'style']
+  });
+  let doc;
+  try { doc = new DOMParser().parseFromString(clean, 'image/svg+xml'); } catch { return ''; }
+  const svg = doc.documentElement;
+  if (!svg || svg.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) return '';
+  const tags = new Set(['svg', 'g', 'path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse', 'text', 'tspan', 'defs', 'marker', 'pattern', 'lineargradient', 'radialgradient', 'stop', 'clippath', 'title', 'desc', 'filter', 'fegaussianblur', 'feoffset', 'feblend', 'feflood', 'fecomposite', 'femerge', 'femergenode']);
+  const attrs = new Set(['xmlns', 'xmlns:xlink', 'viewbox', 'preserveaspectratio', 'width', 'height', 'id', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'opacity', 'transform', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'dy', 'dx', 'marker-start', 'marker-mid', 'marker-end', 'markerwidth', 'markerheight', 'refx', 'refy', 'orient', 'markerunits', 'offset', 'stop-color', 'stop-opacity', 'gradientunits', 'gradienttransform', 'patternunits', 'patterncontentunits', 'patterntransform', 'clip-path', 'clippathunits', 'vector-effect', 'lengthadjust', 'textlength', 'rotate', 'in', 'in2', 'stddeviation', 'result', 'mode']);
+  for (const el of Array.from(svg.querySelectorAll('*'))) {
+    if (!tags.has(el.localName.toLowerCase())) { el.remove(); continue; }
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase(), value = String(attr.value || '').trim();
+      if (!attrs.has(name) || /^on/i.test(name) || /^(?:javascript|vbscript|data):/i.test(value)) { el.removeAttribute(attr.name); continue; }
+      if (/url\s*\(/i.test(value) && !/^url\(\s*['"]?#[\w:.-]+['"]?\s*\)$/i.test(value)) el.removeAttribute(attr.name);
+    }
+  }
+  if (!svg.getAttribute('viewBox')) {
+    const w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
+    svg.setAttribute('viewBox', '0 0 ' + (Number.isFinite(w) && w > 0 ? w : 640) + ' ' + (Number.isFinite(h) && h > 0 ? h : 360));
+  }
+  svg.removeAttribute('width'); svg.removeAttribute('height');
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  return new XMLSerializer().serializeToString(svg);
+}
 function aiRenderMarkdown(text) {
   if (!text) return '';
   if (!window.marked || !window.DOMPurify) return '<pre class="ai-plain">' + aiEsc(text) + '</pre>';
   let html;
-  try { html = window.marked.parse(text, { breaks: true, gfm: true }); } catch { html = '<p>' + aiEsc(text).replace(/\n/g, '<br>') + '</p>'; }
+  // 中文模型常写「**答案：**解析」；按 CommonMark，标点后的闭合 ** 紧跟汉字时不算右边界。只在代码块外补一个空格。
+  const source = String(text).split(/(```[\s\S]*?```|`[^`\n]*`)/g).map((part, idx) => idx % 2 ? part : part.replace(/\*\*([^*\n]+?[：:！？。，、；）】》])\*\*(?=[\u3400-\u9fffA-Za-z0-9])/g, '**$1** ')).join('');
+  try { html = window.marked.parse(source, { breaks: true, gfm: true }); } catch { html = '<p>' + aiEsc(text).replace(/\n/g, '<br>') + '</p>'; }
   const clean = window.DOMPurify.sanitize(String(html), {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['style', 'link', 'meta', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'option', 'img', 'picture', 'video', 'audio', 'source', 'svg', 'math'],
@@ -460,6 +496,25 @@ function aiRenderMarkdown(text) {
       });
     } catch { /* 保留原公式文本 */ }
   }
+  // 模型可把示意图写在 ```svg 代码块里；代码块先作为纯文本解析，再单独净化 SVG。
+  wrap.querySelectorAll('pre > code').forEach(code => {
+    if (!/(?:^|\s)lang(?:uage)?-svg(?:\s|$)/i.test(String(code.className || ''))) return;
+    const safeSvg = aiSanitizeSvg(code.textContent || '');
+    const pre = code.parentElement;
+    if (!safeSvg) {
+      pre.className = (pre.className ? pre.className + ' ' : '') + 'ai-figure-invalid';
+      pre.textContent = '〔AI 生成的图形未通过安全检查，已隐藏。〕';
+      return;
+    }
+    const fig = document.createElement('figure');
+    fig.className = 'ai-figure';
+    fig.setAttribute('aria-label', 'AI 生成的矢量示意图');
+    fig.innerHTML = safeSvg;
+    const cap = document.createElement('figcaption');
+    cap.textContent = 'AI 依据题意绘制的示意图';
+    fig.appendChild(cap);
+    pre.replaceWith(fig);
+  });
   wrap.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
   return wrap.innerHTML;
 }
@@ -487,9 +542,10 @@ function aiTurnHtml(m, i) {
   let split = null;
   if (!m.streaming && !m.error && m.mode === 'quiz' && m.content) split = aiSplitQuiz(m.content);
   if (split) {
-    body = '<div class="ai-md">' + aiRenderMarkdown(split.before) + '</div><div class="ai-answer-cover"><button type="button" class="ai-reveal" aria-expanded="false" onclick="aiRevealAnswer(this)">显示答案与解析</button><div class="ai-answer-detail" hidden><div class="ai-md">' + aiRenderMarkdown(split.after) + '</div></div></div>';
+    body = '<div class="ai-md">' + aiRenderMarkdown(split.before) + '</div><div class="ai-answer-cover"><div class="ai-quiz-tools"><button type="button" class="ai-reveal" aria-expanded="false" onclick="aiRevealAnswer(this)">显示答案与解析</button><div class="ai-export-group"><button type="button" class="ai-export-btn" onclick="aiExportQuizPdf(' + i + ',false,this)">导出 PDF · 题目卷</button><button type="button" class="ai-export-btn primary" onclick="aiExportQuizPdf(' + i + ',true,this)">导出 PDF · 含答案</button></div></div><div class="ai-answer-detail" hidden><div class="ai-md">' + aiRenderMarkdown(split.after) + '</div></div></div>';
   } else if (m.content) {
     body = '<div class="ai-md">' + aiRenderMarkdown(m.content) + '</div>' + (m.streaming ? '<span class="ai-cursor" aria-hidden="true"></span>' : '');
+    if (!m.streaming && !m.error && m.mode === 'quiz') body += '<div class="ai-quiz-tools ai-quiz-tools-nosplit"><button type="button" class="ai-export-btn primary" onclick="aiExportQuizPdf(' + i + ',true,this)">导出 PDF · 含答案</button><span>未识别到“答案与解析”标题，将按整篇内容导出</span></div>';
   }
   if (m.error) body += '<div class="ai-error"><strong>这次没有回答成功</strong><p>' + aiEsc(m.error) + '</p><button type="button" class="ai-reveal" onclick="aiOpenSettings()">检查 API 设置</button></div>';
   const refs = m.refs && m.refs.length ? '<div class="ai-refs"><span>参考</span>' + m.refs.map(r => '<em>' + aiEsc(r.name) + (r.images ? ' · ' + r.images + ' 张图' : '') + '</em>').join('') + '</div>' : '';
@@ -520,6 +576,146 @@ async function aiCopyMessage(i, btn) {
   try { await navigator.clipboard.writeText(m.content); btn.textContent = '已复制'; setTimeout(() => { try { btn.textContent = '复制'; } catch { /* ignore */ } }, 1600); }
   catch { toast('浏览器未允许复制，请手动选择回答文本'); }
 }
+
+/* ---------- AI 生成练习：真正的 A4 PDF 导出（浏览器本地生成，不上传） ---------- */
+
+function aiPdfRoot() {
+  let root = document.getElementById('aiPdfRoot');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'aiPdfRoot'; root.className = 'ai-pdf-root'; root.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(root);
+  }
+  return root;
+}
+function aiPdfDate(ts) {
+  const d = new Date(ts || Date.now()), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+}
+function aiPdfFileStamp(ts) {
+  const d = new Date(ts || Date.now()), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+}
+function aiPdfHeaderHtml(msg, title, kind, fields) {
+  const refs = (msg.refs || []).map(r => r.name + (r.images ? '（' + r.images + ' 张图）' : '')).join('、') || '未引用上传资料（依据提问生成）';
+  return '<header class="ai-pdf-header"><div class="ai-pdf-brand">三视界 TriView · AI 教材助教<span>学习资料 · 可打印</span></div><h1>' + aiEsc(title) + '</h1><div class="ai-pdf-meta"><span class="ai-pdf-kind">' + aiEsc(kind) + '</span><span>生成日期：' + aiEsc(aiPdfDate(msg.createdAt)) + '</span></div><div class="ai-pdf-refs"><b>参考资料</b>' + aiEsc(refs) + '</div>' + (fields ? '<div class="ai-pdf-fields"><span>姓名<i></i></span><span>班级<i></i></span><span>日期<i></i></span><span>得分<i></i></span></div>' : '') + '</header>';
+}
+function aiPdfBlankRow(canvas, y) {
+  const w = canvas.width, data = canvas.getContext('2d').getImageData(0, y, w, 1).data;
+  for (let x = 0; x < w; x += 2) {
+    const k = x * 4;
+    if (data[k] < 246 || data[k + 1] < 246 || data[k + 2] < 246) return false;
+  }
+  return true;
+}
+function aiSlicePdfCanvas(canvas) {
+  // 682 CSS px = 180 mm；输出页面按 210 × 297 mm，四边各留 15 mm。
+  const pageWidth = Math.round(canvas.width * 210 / 180);
+  const pageHeight = Math.round(pageWidth * 297 / 210);
+  const side = Math.round(pageWidth * 15 / 210);
+  const maxContent = pageHeight - side * 2;
+  const pages = [];
+  let y = 0;
+  while (y < canvas.height - 1) {
+    let end = Math.min(canvas.height, y + maxContent);
+    if (end < canvas.height) {
+      const floor = Math.max(y + Math.floor(maxContent * 0.58), end - 300);
+      for (let probe = end - 1; probe >= floor; probe--) {
+        if (aiPdfBlankRow(canvas, probe)) { end = probe + 1; break; }
+      }
+    }
+    if (end <= y) end = Math.min(canvas.height, y + maxContent);
+    pages.push({ y, h: end - y });
+    y = end;
+    // 页间恰逢空白行时把空白留在上一页底部，下一页直接从内容开始。
+    while (y < canvas.height - 1 && aiPdfBlankRow(canvas, y)) y++;
+  }
+  return { pageWidth, pageHeight, side, pages };
+}
+async function aiMakeQuizPdf(messageIndex, includeAnswers, download = true) {
+  const msg = aiState.messages[messageIndex];
+  if (!msg || msg.role !== 'assistant' || msg.mode !== 'quiz' || !msg.content || msg.streaming || msg.error) throw new Error('这条回答还不能导出 PDF，请等练习生成完成。');
+  const split = aiSplitQuiz(msg.content);
+  if (!includeAnswers && !split) throw new Error('未识别到“答案与解析”标题，无法只导出题目卷；请选择“导出 PDF · 含答案”。');
+  await aiEnsureRenderDeps();
+  await document.fonts?.ready?.catch?.(() => {});
+  const html2canvas = await aiLoadVendor('html2canvas', 'html2canvas');
+  const jspdfNS = await aiLoadVendor('jspdf', 'jspdf');
+  const JsPDF = jspdfNS?.jsPDF || window.jsPDF;
+  if (typeof html2canvas !== 'function' || typeof JsPDF !== 'function') throw new Error('PDF 导出组件加载失败，请刷新页面重试。');
+  const root = aiPdfRoot();
+  const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  pdf.setProperties({ title: 'TriView AI 生成练习' + (includeAnswers ? '（含答案）' : '（题目卷）'), subject: 'AI 教材助教生成的可打印练习', creator: 'TriView AI 教材助教' });
+  const pageCanvases = [];
+  const renderSection = async (html, label) => {
+    root.innerHTML = html;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const sheet = root.querySelector('.ai-pdf-sheet');
+    if (!sheet) throw new Error('打印版面创建失败。');
+    const full = await html2canvas(sheet, { scale: 2.2, backgroundColor: '#ffffff', logging: false, useCORS: false, imageTimeout: 0, width: 682, height: Math.ceil(sheet.getBoundingClientRect().height), windowWidth: 900 });
+    const laid = aiSlicePdfCanvas(full);
+    for (const item of laid.pages) {
+      const page = document.createElement('canvas');
+      page.width = laid.pageWidth; page.height = laid.pageHeight;
+      const ctx = page.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, page.width, page.height);
+      ctx.drawImage(full, 0, item.y, full.width, item.h, laid.side, laid.side, page.width - laid.side * 2, item.h);
+      pageCanvases.push({ canvas: page, label });
+    }
+    full.width = full.height = 1;
+  };
+  try {
+    const questionHtml = '<section class="ai-pdf-sheet">' + aiPdfHeaderHtml(msg, 'AI 生成练习', includeAnswers ? (split ? '完整练习 · 含答案与解析' : '完整练习 · 含答案') : '学生题目卷 · 不含答案', true) + '<div class="ai-pdf-body ai-md">' + aiRenderMarkdown(split ? split.before : msg.content) + '</div><div class="ai-pdf-endnote">' + (includeAnswers ? '说明：本练习由 AI 根据所选资料生成；题目、图形和解析仅供学习参考，公式、尺寸及标准请以教材为准。' : '说明：本卷由 AI 根据所选资料生成，请认真审题。参考答案与解析另见“含答案”PDF。') + '</div></section>';
+    await renderSection(questionHtml, includeAnswers ? 'AI 练习 · 含答案' : 'AI 练习 · 题目卷');
+    let answerHtml = '';
+    if (includeAnswers && split) {
+      const answerBody = split.after.replace(/^#{1,6}[^\n]*(?:\n|$)/, '').trim();
+      answerHtml = '<section class="ai-pdf-sheet ai-pdf-answers">' + aiPdfHeaderHtml(msg, '参考答案与解析', '答案页 · 可与题目卷分开打印', false) + '<div class="ai-pdf-body ai-md">' + aiRenderMarkdown(answerBody) + '</div><div class="ai-pdf-endnote">说明：答案与解析由 AI 生成，仅供学习自测参考；关键计算、尺寸和标准请以教材为准。</div></section>';
+    }
+    if (answerHtml) await renderSection(answerHtml, 'AI 练习 · 答案与解析');
+  } finally {
+    root.innerHTML = '';
+  }
+  // 页脚采用画布绘制，中文与页码随 PDF 页面一起保留。
+  for (let i = 0; i < pageCanvases.length; i++) {
+    const p = pageCanvases[i], ctx = p.canvas.getContext('2d');
+    ctx.fillStyle = '#587174';
+    ctx.font = '500 ' + Math.round(p.canvas.width * 0.0145) + 'px "Microsoft YaHei","PingFang SC",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('TriView · ' + p.label + ' · 第 ' + (i + 1) + ' / ' + pageCanvases.length + ' 页', p.canvas.width / 2, p.canvas.height - Math.round(p.canvas.width * 0.04));
+  }
+  for (let i = 0; i < pageCanvases.length; i++) {
+    const p = pageCanvases[i];
+    if (i > 0) pdf.addPage('a4', 'portrait');
+    pdf.addImage(p.canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    p.canvas.width = p.canvas.height = 1;
+  }
+  if (download) {
+    const filename = 'TriView_AI练习_' + (includeAnswers ? '含答案' : '题目卷') + '_' + aiPdfFileStamp(msg.createdAt) + '.pdf';
+    pdf.save(filename);
+  }
+  return pdf;
+}
+async function aiExportQuizPdf(messageIndex, includeAnswers, btn) {
+  if (aiState.pdfBusy) { toast('正在生成 PDF，请稍候…'); return; }
+  const buttons = Array.from(document.querySelectorAll('.ai-export-btn'));
+  const old = btn ? btn.textContent : '';
+  aiState.pdfBusy = true;
+  buttons.forEach(b => { b.disabled = true; });
+  if (btn) btn.textContent = '正在生成 PDF…';
+  try {
+    await aiMakeQuizPdf(messageIndex, !!includeAnswers, true);
+    if (btn) btn.textContent = '已导出 PDF';
+    toast('PDF 已生成并开始下载，可直接打开打印');
+    await new Promise(resolve => setTimeout(resolve, 1200));
+  } catch (e) {
+    toast(e?.message || 'PDF 生成失败，请重试');
+  } finally {
+    aiState.pdfBusy = false;
+    buttons.forEach(b => { b.disabled = false; });
+    if (btn) btn.textContent = old;
+  }
+}
 function aiScheduleChat() {
   if (aiState.renderTimer) return;
   aiState.renderTimer = setTimeout(() => { aiState.renderTimer = 0; if (!$('aiChat') || mode !== 6) return; aiRenderChat(false); }, 70);
@@ -535,7 +731,7 @@ async function aiSend() {
   const context = aiSelectContext();
   const history = aiState.messages.slice();
   aiState.messages.push({ role: 'user', content: prompt, display: typed || '按默认要求：' + AI_MODES[mode].label, mode });
-  const assistant = { role: 'assistant', mode, content: '', streaming: true, done: false, error: '', refs: context.docs };
+  const assistant = { role: 'assistant', mode, content: '', streaming: true, done: false, error: '', refs: context.docs, createdAt: Date.now() };
   aiState.messages.push(assistant);
   aiState.draft = '';
   const promptEl = $('aiPrompt'); if (promptEl) promptEl.value = '';

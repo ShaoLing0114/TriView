@@ -103,6 +103,10 @@
 .ai-md th{background:#eef6f3;font-weight:700;color:#244b50}
 .ai-md tr:nth-child(even) td{background:#fafcfc}
 .ai-md hr{border:0;border-top:1px solid #dce8e4;margin:1.2em 0}
+.ai-figure{margin:14px auto 16px;padding:10px 12px 8px;border:1px solid #d6e5e0;border-radius:12px;background:#fff;text-align:center;max-width:100%;overflow-x:auto}
+.ai-figure>svg{display:block;width:auto;max-width:100%;height:auto;max-height:340px;margin:0 auto;color:#142f39}
+.ai-figure figcaption{font-size:10.5px;line-height:1.6;color:#7e9496;margin-top:5px;letter-spacing:.02em}
+.ai-figure-invalid{color:#9b6a43!important;background:#fff7ef!important;white-space:pre-wrap}
 .ai-md .katex-display{margin:.75em 0;overflow-x:auto;overflow-y:hidden;padding:3px 0}
 .ai-md .katex{font-size:1.08em}
 .ai-plain{font:13px/1.75 ui-monospace,Consolas,"Microsoft YaHei",monospace;white-space:pre-wrap;color:#314e55;margin:0}
@@ -117,6 +121,14 @@
 .ai-refs span{font-size:10.5px;color:#8aa0a1;letter-spacing:.06em;font-weight:650}
 .ai-refs em{font-style:normal;font-size:11px;line-height:1.5;color:#577679;background:#edf5f2;border-radius:5px;padding:2px 7px;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ai-answer-cover{margin-top:13px;padding-top:13px;border-top:1px dashed #cfe0db}
+.ai-quiz-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ai-quiz-tools-nosplit{margin-top:12px;padding-top:11px;border-top:1px dashed #d7e4df;font-size:11px;color:#809496}
+.ai-export-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+.ai-export-btn{border:1px solid #b8d8d0;background:#fff;color:#0b6e66;border-radius:9px;font-size:12px;font-weight:650;padding:6px 10px;transition:background .15s,border-color .15s}
+.ai-export-btn:hover:not(:disabled){border-color:#69b3a7;background:#f3fbf8}
+.ai-export-btn.primary{border-color:#178c80;background:#0b7b72;color:#fff}
+.ai-export-btn.primary:hover:not(:disabled){border-color:#096a62;background:#086c64}
+.ai-export-btn:disabled{opacity:.62;cursor:wait}
 .ai-reveal{border:1px solid #b8d8d0;background:#eef8f4;color:#0b6e66;border-radius:9px;font-size:12.5px;font-weight:700;padding:7px 13px}
 .ai-reveal:hover:not(:disabled){border-color:#71b9ad;background:#fff}
 .ai-answer-detail{margin-top:13px;padding:14px 16px 12px;border-left:3px solid #dca269;border-radius:4px 12px 12px 4px;background:#fffaf3}
