@@ -1,0 +1,77 @@
+/* 教材版版面，保留离线系统字体。 */
+:root {color-scheme:light}
+body{font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif}
+.brand em{display:inline-block;font:700 11px/17px monospace;background:#def4f0;color:#006f65;text-align:center;border-radius:5px;min-width:17px;vertical-align:2px}
+.intro{margin-top:22px;margin-bottom:16px}
+.chips{flex-wrap:wrap;gap:8px}
+.chips button{padding:8px 16px}
+.chips .on{background:#15374a;color:#fff}
+.chips .on.hot{background:#006f68;border-color:#006f68}
+#plateTag,.lv{white-space:nowrap;flex-shrink:0}
+.levels{margin:9px 0 12px}
+.levels .current,#drawTools .current{background:#d9f4ee;color:#026a60;border-color:#81ccc1}
+.grid{margin:12px 0 15px}
+.grid:not(.labgrid) .draw{background-color:#f8fbfb;background-size:21px 21px;background-image:radial-gradient(#d4e4e6 .8px,transparent .95px)}
+.grid:not(.labgrid) .art:not(.drag)>svg{background:#fff;border-radius:7px;box-shadow:0 0 0 1px #e2ebef;max-height:365px}
+.grid:not(.labgrid) .art{padding:13px 0}
+#art svg text{font-family:"Arial","Microsoft YaHei","PingFang SC","Segoe UI Symbol",sans-serif}
+.qa h2{font-size:21px;line-height:1.55}
+.qa .row{gap:7px;flex-wrap:wrap}
+.qa .row:first-child{justify-content:flex-start}
+#fav{margin-left:auto}
+#drawTools{gap:10px;min-height:38px}
+.docline{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:8px}
+.std,.doc{color:#096962;font-size:13px;text-decoration:none;border:none;padding:4px 0;display:inline-block}
+a:hover{text-decoration:underline}
+.doc,.compareBtn{padding:5px 10px;border-radius:7px;background:#fff;border:1px solid #cae0e1}
+.compareBtn{margin-top:9px;font-size:13px}
+.sourceList{display:grid;gap:5px}
+.sourceList .std{padding:7px 12px;background:#eff6f8;border-radius:6px}
+.chapters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:15px}
+.chapters button{justify-content:space-between;font-size:14px}
+.chapters small{font:13px monospace}
+#shift{width:76px;padding:4px}
+.sheetView{background:#fff;border:1px solid #dce7ee;border-radius:9px;padding:9px;min-width:0}
+.sheetView small{color:#0f685e;font-weight:bold}
+.comparison{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#modal:has(.comparison){width:min(96%,1180px)}
+#modal .large{margin-top:16px}
+.flash h3{margin-top:11px}
+.flash section{overflow-wrap:anywhere}
+.flash .doc{font-size:12px}
+footer.row{justify-content:flex-start;gap:6px}
+#status{margin-right:auto}
+#msg:empty{display:none}
+@media(max-width:740px){
+ .comparison{grid-template-columns:1fr}
+ .bar{padding-top:10px}
+ .brand{font-size:19px}
+ .brand>svg{height:31px;width:31px}
+ .intro{margin:14px 0}
+ .chips{gap:6px}
+ .chips button{font-size:13px;padding:6px 10px}
+ .levels{margin:6px 0 9px}
+ .qa h2{font-size:18px}
+ .grid:not(.labgrid) .draw{padding:11px 14px}
+ .grid:not(.labgrid) .art:not(.drag)>svg{max-height:270px}
+ .grid:not(.labgrid) .art{padding:6px 0}
+ #drawTools{gap:6px}
+ .qa{padding:16px;gap:12px}
+ .grid .qa .tag{font-size:12px;max-width:100%;overflow-wrap:anywhere}
+ .qa .actions button{padding:9px 11px}
+ dialog{padding:15px}
+ .chapters{grid-template-columns:1fr}
+ .tools button{padding:7px;font-size:12px}
+ #status{width:100%}
+ #modal:has(.ledger)>.row{top:-15px}
+}
+@media(max-width:390px){.levels button{padding:5px 3px}.brand small{display:none}.intro .tools button{font-size:12px}.chips button{padding:5px 8px}}
+/* 点选区和图纸缩放 */
+.sheetView svg{width:100%;max-height:72vh}
+.chips .hot:not(.on){background:#f5fcfb;color:#066d67;border-color:#90cfc5}
+@media(max-width:475px){
+ nav button i{display:none}
+ .chips button span{font-size:11px}
+ .qa .row:first-child .tag{margin-right:0}
+ .levels{justify-content:space-between}
+}

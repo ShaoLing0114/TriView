@@ -1,0 +1,30 @@
+nav{gap:10px}
+.brand em{padding:0 4px}
+.chips .focusbtn:not(.on){color:#08635e;background:#e3f7f2;border-color:#9edbd3}
+.wlayout{display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:start;margin:16px 0}
+.wleft,.wright{padding:22px;min-width:0}
+.wright{border-left:1px solid var(--b);background:#f8fbfc}
+.wselect,.wtools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wselect{justify-content:space-between;color:#176c69;font-weight:650}
+.wselect select{max-width:100%;font-size:16px}
+.wtools{margin:12px 0}
+.wtools button{padding:6px 11px;font-size:14px}
+.wtools button[aria-pressed=true]{background:#143d52;color:white}
+#canvas51{width:100%;height:auto;border:1px solid #bdcfd9;touch-action:none;cursor:crosshair;user-select:none;border-radius:8px}
+.step51{border-top:1px solid var(--b);padding:10px 0}
+.step51 button{width:100%;text-align:left;justify-content:flex-start;font-size:15px;padding:7px 10px}
+.step51 button[aria-expanded=true]{color:#a1410e;border-color:#efc8b4;background:#fff6f1}
+.step51 p{font-size:14px;line-height:1.6;margin:7px 0}
+.step51 label{font-size:13px;display:flex;gap:5px;align-items:center;margin:7px 0 0;color:#456077}
+.step51 input{accent-color:var(--t);width:16px;height:16px}
+#points51{color:#036b64;font-weight:650}
+.print51{display:none}
+@media(max-width:1050px){nav{gap:1px}nav button{font-size:14px;padding:5px}.wlayout{grid-template-columns:minmax(0,1fr) 275px}.wleft,.wright{padding:14px}}
+@media(max-width:820px){.wlayout{display:block}.wright{border:0;border-top:1px solid var(--b)}}
+@media(max-width:635px){nav{overflow:auto;white-space:nowrap}.bar nav button{flex:0 0 auto;padding:4px 7px}.bar nav i{display:none}.wleft{padding:10px}.wtools button{font-size:13px;padding:5px 9px}}
+@media print{
+ body:has(.wlayout){background:white}
+ body:has(.wlayout) header,body:has(.wlayout) footer,body:has(.wlayout) .intro,.wselect,.wright,.wtools,#guide51,#msg{display:none!important}
+ .wlayout,.print51{display:block!important;border:none;box-shadow:none}
+ .wleft{padding:0}.wlayout{break-inside:avoid}#canvas51{width:100%;max-height:75vh}
+}
