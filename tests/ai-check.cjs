@@ -35,6 +35,8 @@ assert.equal(run("aiState.settings.visionModel='qwen-vl-plus';aiVisionReady()"),
 assert.equal(run("aiSplitQuiz('## 题目\\n1. 题干\\n\\n## 答案与解析\\n1. 答案').before.includes('题干')"), true);
 assert.equal(run("aiSplitQuiz('## 题目\\n1. 题干\\n\\n## 答案与解析\\n1. 答案').after.startsWith('## 答案与解析')"), true);
 assert.equal(run("aiSplitQuiz('只有题干没有答案标题')"), null);
+assert.equal(run("AI_MODES.quiz.defaultPrompt.includes('输出前必须逐图严格校对')&&AI_MODES.quiz.defaultPrompt.includes('绝不要输出可能误导的图形')"), true);
+assert.equal(run("typeof aiAuditSvg==='function'&&typeof aiSanitizeSvg==='function'"), true);
 // 输入不设上限：小资料、超长资料、多份资料都全文带入；不相关段落和结尾也不截断。
 assert.equal(run(`(()=>{aiState.docs=[{id:'s',name:'小.txt',kind:'text',status:'ready',enabled:true,text:'机械制图小资料 '.repeat(20)}];let c=aiSelectContext();return c.chars===aiState.docs[0].text.length&&!c.truncated&&c.docs.length===1})()`), true);
 assert.equal(run(`(()=>{let parts=[];for(let i=0;i<180;i++){parts.push('章节片段'+i+' '+'普通内容'.repeat(120));if(i===157)parts.push('截交线：平面与立体表面的交线。')}aiState.docs=[{id:'l',name:'长教材.txt',kind:'text',status:'ready',enabled:true,text:parts.join('\\n')+'\\nEND_MARK'}];let c=aiSelectContext();return !c.truncated&&c.chars===aiState.docs[0].text.length&&c.text.includes('截交线：')&&c.text.includes('章节片段0')&&c.text.includes('END_MARK')&&!c.docs[0].excerpt})()`), true);
@@ -49,4 +51,4 @@ assert.equal(run(`(()=>{let m=aiBuildMessages('solve','请读图解题','',[],wi
 const data = fs.readFileSync(path.join(root, 'js/ai-vendor-data.js'), 'utf8');
 for (const key of ['pdf:', 'pdfWorker:', 'jszip:', 'marked:', 'dompurify:', 'katex:', 'autoRender:', 'html2canvas:', 'jspdf:']) assert(data.includes(key), 'missing vendor ' + key);
 for (const font of ['KaTeX_Main-Regular.woff2', 'KaTeX_Math-Italic.woff2']) assert(fs.existsSync(path.join(root, 'js/vendor/fonts', font)), font);
-console.log('AI 助教逻辑回归通过：端点、本地/云端鉴权、文件类型、题目答案解析拆分、全文/全历史不截断、多模态图片消息与内嵌依赖。');
+console.log('AI 助教逻辑回归通过：端点、本地/云端鉴权、文件类型、题目答案解析拆分、全文/全历史不截断、多模态图片消息、生图校对规则与内嵌依赖。');

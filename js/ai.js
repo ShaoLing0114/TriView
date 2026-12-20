@@ -41,7 +41,7 @@ const AI_MODES = {
   quiz: {
     label: '生成练习', action: '生成练习', short: '出题',
     placeholder: '可说明题量、题型或难度，如「出 5 道带三视图的读图题，先不给答案」。留空则生成 10 道综合练习，可按需配图。',
-    defaultPrompt: '请根据资料自主出一套练习题（默认 10 题），覆盖资料重点，题型可包括概念判断、选择、填空、读图分析、简答或计算。不要照搬资料原题，可基于相同知识点改变条件或设问。先确保每题条件自洽、答案唯一或评分要点明确。请严格使用两个一级 Markdown 标题组织回答：“## 题目”在前，只放题目；“## 答案与解析”在后，逐题给出答案、关键步骤和易错点。不要在题目部分提前泄露答案。需要配图时，请直接用可打印的 SVG 矢量图绘制题目所需的示意图（如三视图、剖视、尺寸标注、几何关系或图表），不要只说“见图”而没有图。SVG 必须写在独立的 ```svg 代码块内，根元素使用 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">，使用 path、line、polyline、polygon、rect、circle、ellipse、text、g 等基础矢量图元；文字标注用 text 并设置 font-size、text-anchor，复杂样式直接写表现属性 fill、stroke、stroke-width、stroke-dasharray，不要依赖 style 标签。不要使用脚本、事件属性、foreignObject、外部图片、外链、动画或位图；所有图形必须与题意和答案一致，细小尺寸要清晰可读。若某题不需要图，就不要生成图；不确定的图形或尺寸不要编造，应在题干中明确说明。图形放在对应题干之后、选项之前，答案与解析中可以为关键图再次配图。'
+    defaultPrompt: '请根据资料自主出一套练习题（默认 10 题），覆盖资料重点，题型可包括概念判断、选择、填空、读图分析、简答或计算。不要照搬资料原题，可基于相同知识点改变条件或设问。先确保每题条件自洽、答案唯一或评分要点明确。请严格使用两个一级 Markdown 标题组织回答：“## 题目”在前，只放题目；“## 答案与解析”在后，逐题给出答案、关键步骤和易错点。不要在题目部分提前泄露答案。需要配图时，请直接用可打印的 SVG 矢量图绘制题目所需的示意图（如三视图、剖视、尺寸标注、几何关系或图表），不要只说“见图”而没有图。SVG 必须写在独立的 ```svg 代码块内，根元素使用 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">，使用 path、line、polyline、polygon、rect、circle、ellipse、text、g 等基础矢量图元；文字标注用 text 并设置 font-size、text-anchor，复杂样式直接写表现属性 fill、stroke、stroke-width、stroke-dasharray，不要依赖 style 标签。不要使用脚本、事件属性、foreignObject、外部图片、外链、动画或位图；所有图形必须与题意和答案一致，细小尺寸要清晰可读。若某题不需要图，就不要生成图；不确定的图形或尺寸不要编造，应在题干中明确说明。图形放在对应题干之后、选项之前，答案与解析中可以为关键图再次配图。输出前必须逐图严格校对：核对图形表达的结构、数量、相对位置、尺寸、单位、箭头方向、投影关系、线型与题干及答案是否一致；核对每条尺寸线的起止点是否正确、数字是否可读、文字是否重叠或超出画布、引用的 marker 是否存在，并模拟学生只看图能否得到唯一题解。发现不一致必须当场修正；若仍无法确保正确，删除该 SVG，改用清楚的文字描述并注明需另配原图，绝不要输出可能误导的图形。'
   }
 };
 const aiState = { settings: null, docs: [], messages: [], mode: 'solve', draft: '', busy: false, abort: null, seq: 0, renderTimer: 0, pdfBusy: false };
@@ -440,6 +440,47 @@ function aiBuildMessages(mode, prompt, context, history, images) {
   const userContent = pics.length ? [{ type: 'text', text: prompt }].concat(pics.map(img => ({ type: 'image_url', image_url: { url: img.dataUrl } }))) : prompt;
   return out.concat(past.map(m => ({ role: m.role, content: m.content })), [{ role: 'user', content: userContent }]);
 }
+function aiAuditSvg(svg) {
+  const issues = [];
+  const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || !vb.every(Number.isFinite) || vb[2] < 80 || vb[3] < 80) return ['画布范围（viewBox）无效'];
+  const [vx, vy, vw, vh] = vb;
+  const shapes = Array.from(svg.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse')).filter(el => !el.closest('defs,marker,clipPath,pattern,filter'));
+  if (!shapes.length) issues.push('没有可见的图形元素');
+  if (shapes.some(el => ['d', 'points', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'transform'].some(a => /(?:NaN|Infinity|undefined)/i.test(String(el.getAttribute(a) || ''))))) issues.push('图形坐标包含无效数值');
+  const ids = new Set(), dup = new Set();
+  svg.querySelectorAll('[id]').forEach(el => { const id = el.getAttribute('id'); if (ids.has(id)) dup.add(id); ids.add(id); });
+  if (dup.size) issues.push('定义编号重复，引用可能指向错误图形');
+  const missing = new Set();
+  svg.querySelectorAll('*').forEach(el => {
+    for (const attr of Array.from(el.attributes)) {
+      const pat = /url\(\s*['"]?#([^)'"]+)/g; let ref;
+      while ((ref = pat.exec(attr.value || ''))) if (!ids.has(ref[1])) missing.add(ref[1]);
+    }
+  });
+  if (missing.size) issues.push('箭头或渐变引用了不存在的定义');
+  const boxes = [];
+  for (const text of Array.from(svg.querySelectorAll('text')).filter(el => !el.closest('defs,marker,clipPath,pattern,filter'))) {
+    const str = (text.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!str) continue;
+    let transformed = false; for (let node = text; node && node !== svg; node = node.parentNode) if (node.hasAttribute && node.hasAttribute('transform')) { transformed = true; break; }
+    if (transformed) continue;
+    const x = Number(text.getAttribute('x') || 0), y = Number(text.getAttribute('y') || 0), font = parseFloat(text.getAttribute('font-size') || '16');
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(font) || font <= 0) continue;
+    let width = 0; for (const ch of str) width += ch.codePointAt(0) > 0x2e7f ? font : (ch === ' ' ? font * 0.28 : font * 0.58);
+    const anchor = text.getAttribute('text-anchor') || 'start';
+    const left = anchor === 'middle' ? x - width / 2 : anchor === 'end' ? x - width : x;
+    const right = left + width, top = y - font * 0.9, bottom = y + font * 0.25;
+    if (left < vx - 2 || right > vx + vw + 2 || top < vy - 2 || bottom > vy + vh + 2) issues.push('标注“' + str.slice(0, 14) + '”可能超出画布');
+    boxes.push({ str, left, right, top, bottom, font });
+  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (ox > 1.5 && oy > 1.5 && ox * oy > Math.min(a.font, b.font) ** 2 * 0.12) issues.push('文字“' + a.str.slice(0, 10) + '”与“' + b.str.slice(0, 10) + '”可能重叠');
+  }
+  return Array.from(new Set(issues)).slice(0, 4);
+}
 function aiSanitizeSvg(src) {
   if (!window.DOMPurify) return '';
   let raw;
@@ -472,6 +513,9 @@ function aiSanitizeSvg(src) {
   }
   svg.removeAttribute('width'); svg.removeAttribute('height');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  const issues = aiAuditSvg(svg);
+  if (issues.some(text => /无效数值|画布范围/.test(text))) return '';
+  if (issues.length) svg.setAttribute('data-ai-audit', issues.join('；'));
   return new XMLSerializer().serializeToString(svg);
 }
 function aiRenderMarkdown(text) {
@@ -503,16 +547,24 @@ function aiRenderMarkdown(text) {
     const pre = code.parentElement;
     if (!safeSvg) {
       pre.className = (pre.className ? pre.className + ' ' : '') + 'ai-figure-invalid';
-      pre.textContent = '〔AI 生成的图形未通过安全检查，已隐藏。〕';
+      pre.textContent = '〔AI 生成的图形未通过安全或格式校验，已隐藏。〕';
       return;
     }
     const fig = document.createElement('figure');
     fig.className = 'ai-figure';
     fig.setAttribute('aria-label', 'AI 生成的矢量示意图');
     fig.innerHTML = safeSvg;
+    const audit = fig.querySelector('svg')?.getAttribute('data-ai-audit') || '';
     const cap = document.createElement('figcaption');
-    cap.textContent = 'AI 依据题意绘制的示意图';
+    cap.textContent = audit ? 'AI 绘制 · 版式校验发现疑点，请核对' : 'AI 绘制示意图 · 请核对尺寸、线型与题意';
     fig.appendChild(cap);
+    if (audit) {
+      fig.classList.add('ai-figure-warning');
+      const note = document.createElement('div');
+      note.className = 'ai-figure-note';
+      note.textContent = '自动校验提醒：' + audit + '。请重新生成或对照教材核验，勿直接作为标准图样。';
+      fig.appendChild(note);
+    }
     pre.replaceWith(fig);
   });
   wrap.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
@@ -557,7 +609,8 @@ function aiEmptyHtml() {
   return '<div class="ai-empty"><div class="ai-empty-mark">' + ic('ai') + '</div><h2>' + (ready ? '资料已就绪，选择一种学习方式' : '上传教材或题目，开始问') + '</h2><p>' + (ready ? '在上方选择「自主解题」「解读教材」或「生成练习」，也可以在下方补充你的要求。' : '先添加 PDF、Word 或文本资料，再让模型帮你逐题解答、梳理教材或新编练习。不需要账号，资料解析只在本机浏览器完成。') + '</p><div class="ai-empty-steps"><span><b>01</b> 添加资料</span><span><b>02</b> 选择任务</span><span><b>03</b> 查看解析</span></div></div>';
 }
 function aiRevealAnswer(btn) {
-  const detail = btn.parentNode.querySelector('.ai-answer-detail');
+  // 按钮位于 .ai-quiz-tools 中，答案详情是外层 .ai-answer-cover 的同级节点。
+  const detail = (btn.closest('.ai-answer-cover') || btn.parentNode.parentNode)?.querySelector('.ai-answer-detail');
   if (!detail) return;
   detail.hidden = !detail.hidden;
   btn.textContent = detail.hidden ? '显示答案与解析' : '收起答案与解析';
