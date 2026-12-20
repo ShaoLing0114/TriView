@@ -11,7 +11,7 @@
 
 const AI_STORE_KEY = 'triview.ai.settings.v1';
 const AI_PRESETS = {
-  deepseek: { label: 'DeepSeek', base: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'] },
+  deepseek: { label: 'DeepSeek（文字 + 多模态）', base: 'https://api.deepseek.com', models: ['deepseek-flash', 'deepseek-v4-pro'] },
   qwen: { label: '通义千问（兼容模式）', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-max', 'qwen-long'] },
   zhipu: { label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4-plus', 'glm-4-flash'] },
   moonshot: { label: 'Moonshot / Kimi', base: 'https://api.moonshot.cn/v1', models: ['moonshot-v1-32k', 'moonshot-v1-8k'] },
@@ -21,6 +21,7 @@ const AI_PRESETS = {
 };
 // 多模态模型仅供参考，名称和可用性以各服务商控制台为准；留空即不启用读图。
 const AI_VISION_SUGGEST = {
+  deepseek: ['deepseek-flash'],
   qwen: ['qwen-vl-plus', 'qwen-vl-max'],
   openai: ['gpt-4o-mini', 'gpt-4.1-mini'],
   zhipu: ['glm-4v-plus'],
@@ -48,7 +49,7 @@ const aiVendorPromises = {};
 let aiRenderDepsPromise = null;
 
 function aiDefaultSettings() {
-  return { baseUrl: AI_PRESETS.deepseek.base, apiKey: '', model: AI_PRESETS.deepseek.models[0], visionModel: '', visionScope: 'auto', remember: true };
+  return { baseUrl: AI_PRESETS.deepseek.base, apiKey: '', model: 'deepseek-flash', visionModel: 'deepseek-flash', visionScope: 'auto', remember: true };
 }
 function aiLoadSettings() {
   let s = aiDefaultSettings();
@@ -61,6 +62,11 @@ function aiLoadSettings() {
       if (typeof raw.visionModel === 'string') s.visionModel = raw.visionModel.trim();
       if (raw.visionScope === 'all') s.visionScope = 'all';
       s.remember = raw.remember !== false;
+      // 旧版预设用 deepseek-chat 且关闭了读图；迁移到官方当前支持文字+图像的统一模型。
+      if (/^api\.deepseek\.com$/i.test(aiHost(s.baseUrl).split(':')[0]) && s.model === 'deepseek-chat' && !s.visionModel) {
+        s.model = 'deepseek-flash'; s.visionModel = 'deepseek-flash';
+      }
+      try { const u = new URL(s.baseUrl); if (/^api\.deepseek\.com$/i.test(u.hostname) && /^\/v1\/?$/.test(u.pathname)) s.baseUrl = 'https://api.deepseek.com'; } catch { /* ignore */ }
     }
   } catch { /* 无存储权限时仅使用本次会话设置 */ }
   return s;
@@ -86,6 +92,7 @@ function aiEndpoint(base) {
   if (!u) throw new Error('请先填写 API 地址。');
   if (!/^https?:\/\//i.test(u)) throw new Error('API 地址需要以 https:// 或 http:// 开头。');
   if (/\/chat\/completions$/i.test(u)) return u;
+  if (/^https?:\/\/api\.deepseek\.com(?:\/v1)?$/i.test(u)) return 'https://api.deepseek.com/chat/completions';
   if (/\/v\d+(?:\.\d+)?$/i.test(u)) return u + '/chat/completions';
   return u + '/v1/chat/completions';
 }
@@ -728,6 +735,7 @@ function aiPresetChanged(key) {
   if (!p || key === 'custom') { $('aiModelHint').textContent = '填写兼容接口支持的模型名，以服务商控制台为准。'; return; }
   $('aiBase').value = p.base;
   $('aiModel').value = p.models[0] || '';
+  $('aiVisionModel').value = (AI_VISION_SUGGEST[key] || [])[0] || '';
   $('aiModels').innerHTML = aiModelChoices(key);
   $('aiModelHint').textContent = '可选模型：' + p.models.join('、') + '（也可填写该接口的其他模型）';
   $('aiSettingsMsg').textContent = '';
