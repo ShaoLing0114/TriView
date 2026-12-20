@@ -28,6 +28,9 @@ assert.equal(run("aiFileKind('图片.png')"), '');
 assert.equal(run('aiSize(1536)'), '2 KB');
 assert.equal(run('aiHost("https://api.deepseek.com/v1")'), 'api.deepseek.com');
 assert.equal(run("'contextLimit' in aiDefaultSettings()"), false);
+assert.equal(run("aiDefaultSettings().visionModel===''&&aiDefaultSettings().visionScope==='auto'"), true);
+assert.equal(run("aiState.settings=aiDefaultSettings();aiVisionReady()"), false);
+assert.equal(run("aiState.settings.visionModel='qwen-vl-plus';aiVisionReady()"), true);
 assert.equal(run("aiSplitQuiz('## 题目\\n1. 题干\\n\\n## 答案与解析\\n1. 答案').before.includes('题干')"), true);
 assert.equal(run("aiSplitQuiz('## 题目\\n1. 题干\\n\\n## 答案与解析\\n1. 答案').after.startsWith('## 答案与解析')"), true);
 assert.equal(run("aiSplitQuiz('只有题干没有答案标题')"), null);
@@ -38,8 +41,11 @@ assert.equal(run(`(()=>{aiState.docs=[{id:'a',name:'A.txt',kind:'text',status:'r
 assert.equal(run(`(()=>{aiState.docs[0].enabled=false;let c=aiSelectContext();return c.docs.length===1&&c.docs[0].name==='B.txt'})()`), true);
 // 对话历史同样不截断：20 条、每条 8002 字的长历史全部进入下一次请求，当前问题只出现一次。
 assert.equal(run(`(()=>{let h=Array.from({length:20},(_,i)=>({role:i%2?'assistant':'user',content:'H'+i+'x'.repeat(8000)}));let m=aiBuildMessages('solve','FINAL','CTX',h);return m.length===22&&m[0].role==='system'&&m[1].content.length===8002&&m[20].content.startsWith('H19')&&m[21].content==='FINAL'})()`), true);
+// 多模态：选中资料可全是页面图/插图；请求把图片编码成 OpenAI 兼容的 image_url，系统提示说明随附图片数量。
+assert.equal(run(`(()=>{aiState.docs=[{id:'scan',name:'扫描件.pdf',kind:'pdf',status:'ready',enabled:true,text:'',chars:0,images:[{name:'第 1 页',mime:'image/jpeg',dataUrl:'data:image/jpeg;base64,AAAA'},{name:'第 2 页',mime:'image/jpeg',dataUrl:'data:image/jpeg;base64,BBBB'}]}];let c=aiSelectContext();window.__pics=c.images;return c.docs.length===1&&c.chars===0&&c.images.length===2&&c.docs[0].images===2&&c.text===''})()`), true);
+assert.equal(run(`(()=>{let m=aiBuildMessages('solve','请读图解题','',[],window.__pics);let u=m.at(-1);return Array.isArray(u.content)&&u.content.length===3&&u.content[0].type==='text'&&u.content[1].type==='image_url'&&u.content[1].image_url.url==='data:image/jpeg;base64,AAAA'&&u.content[2].image_url.url==='data:image/jpeg;base64,BBBB'&&m[0].content.includes('附上了 2 张资料原页或插图')&&m[0].content.includes('不要猜测')})()`), true);
 // 浏览器端解析库必须完整内嵌在数据文件中，供离线/单文件按需加载。
 const data = fs.readFileSync(path.join(root, 'js/ai-vendor-data.js'), 'utf8');
 for (const key of ['pdf:', 'pdfWorker:', 'jszip:', 'marked:', 'dompurify:', 'katex:', 'autoRender:']) assert(data.includes(key), 'missing vendor ' + key);
 for (const font of ['KaTeX_Main-Regular.woff2', 'KaTeX_Math-Italic.woff2']) assert(fs.existsSync(path.join(root, 'js/vendor/fonts', font)), font);
-console.log('AI 助教逻辑回归通过：端点、本地/云端鉴权、文件类型、题目答案解析拆分、全文/全历史不截断与内嵌依赖。');
+console.log('AI 助教逻辑回归通过：端点、本地/云端鉴权、文件类型、题目答案解析拆分、全文/全历史不截断、多模态图片消息与内嵌依赖。');
