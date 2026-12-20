@@ -1,6 +1,7 @@
 """从 index.html 指定的本地资源构建单文件。Python 3.9+，无第三方依赖。"""
 from pathlib import Path
 import argparse
+import base64
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +17,17 @@ def script(match):
     return "<script>\n" + content + "\n</script>"
 
 def style(match):
-    return "<style>\n" + read_resource(match) + "\n</style>"
+    css = read_resource(match)
+    # 单文件版也内嵌 KaTeX 的 woff2 字体，公式渲染不依赖旁边的 fonts 目录。
+    def font(m):
+        path = ROOT / "js" / "vendor" / "fonts" / m.group(1)
+        if not path.is_file():
+            raise ValueError(f"字体资源无效 {path}")
+        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+        return f"url(data:font/woff2;base64,{encoded})"
+    if match.group(1).endswith("katex.min.css"):
+        css = re.sub(r"url\(fonts/(KaTeX_[^)]+\.woff2)\)", font, css)
+    return "<style>\n" + css + "\n</style>"
 
 def build(output):
     html = (ROOT / "index.html").read_text(encoding="utf-8")
