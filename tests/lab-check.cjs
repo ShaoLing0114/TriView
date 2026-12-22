@@ -8,7 +8,8 @@ const root = path.resolve(__dirname, '..');
 const ctx = vm.createContext({ console });
 vm.runInContext(fs.readFileSync(path.join(root, 'js/lab-core.js'), 'utf8'), ctx, { filename: 'lab-core.js' });
 vm.runInContext(fs.readFileSync(path.join(root, 'js/lab-nets.js'), 'utf8'), ctx, { filename: 'lab-nets.js' });
-const L = vm.runInContext('LabCore', ctx), N = vm.runInContext('LabNets', ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'js/lab-section.js'), 'utf8'), ctx, { filename: 'lab-section.js' });
+const L = vm.runInContext('LabCore', ctx), N = vm.runInContext('LabNets', ctx), S = vm.runInContext('LabSection', ctx);
 const P = { nx: 3, ny: 3, nz: 3 };
 const filled = (cells, view, size = P) => L.projection(cells, view, size).grid;
 
@@ -66,4 +67,19 @@ assert.equal(JSON.stringify(N.get('cube', 0).foldedAdjacency.top.slice().sort())
 const cube0 = N.get('cube', 0), cube1 = N.get('cube', 1); assert.notEqual(cube0.parent.top, cube1.parent.top); assert(cube0.variant !== cube1.variant); assert(cube0.flat.top[0].join(',') !== cube1.flat.top[0].join(','));
 for (const kind of ['cube', 'cuboid', 'triPrism', 'quadPrism', 'cylinder', 'cone']) { const meta = N.meta(N.get(kind, 0)); assert.equal(meta.exact, ['cylinder', 'cone'].includes(kind) ? false : true, kind + ' exact flag'); if (!meta.exact) assert(meta.text.includes('近似展开') && meta.text.includes('理想')); }
 assert.equal(N.nameOf('cylinder'), '圆柱');
-console.log('空间实验室纯几何回归通过：投影、视图差异、25 个多解候选、唯一/无解、数量过滤、六个立体的刚体展开闭合。');
+// 动态截面：真实棱交点、半体裁剪、封口与近似标注。
+const cubeGeo = N.get('cube', 0).geo, oblique = S.planeFromControls(cubeGeo, 35, 45, 50), obliqueSec = S.sectionPolygon(cubeGeo, oblique);
+assert.equal(obliqueSec.length, 6); assert(S.polygonArea(obliqueSec) > 5); for (const p of obliqueSec) assert(Math.abs(p[0] * oblique.n[0] + p[1] * oblique.n[1] + p[2] * oblique.n[2] - oblique.d) < 1e-8);
+assert.equal(S.sectionPolygon(cubeGeo, S.planeFromControls(cubeGeo, 0, 90, 50)).length, 4); assert(Math.abs(S.polygonArea(S.sectionPolygon(cubeGeo, S.planeFromControls(cubeGeo, 0, 90, 50))) - 4) < 1e-8);
+assert.equal(S.sectionPolygon(cubeGeo, S.planeFromControls(cubeGeo, 0, 0, 50)).length, 4);
+assert.equal(S.sectionPolygon(N.get('triPrism', 0).geo, S.planeFromControls(N.get('triPrism', 0).geo, 30, 90, 50)).length, 3);
+const cylSec = S.sectionPolygon(N.get('cylinder', 0).geo, S.planeFromControls(N.get('cylinder', 0).geo, 30, 90, 50)); assert.equal(cylSec.length, 24); assert.equal(S.classify(N.get('cylinder', 0).geo, cylSec, 'cylinder').approximate, true);
+assert.equal(S.sectionPolygon(N.get('cylinder', 0).geo, S.planeFromControls(N.get('cylinder', 0).geo, 0, 0, 50)).length, 4);
+const coneSec = S.sectionPolygon(N.get('cone', 0).geo, S.planeFromControls(N.get('cone', 0).geo, 25, 35, 50)); assert(coneSec.length >= 3); assert.equal(S.classify(N.get('cone', 0).geo, coneSec, 'cone').approximate, true);
+const split = S.splitSolid(cubeGeo, oblique); assert(split.section.length === 6 && split.negative.length > 6 && split.positive.length > 6);
+for (const [side, arr] of [['negative', split.negative], ['positive', split.positive]]) for (const poly of arr) for (const p of poly.pts) { const s = p[0] * oblique.n[0] + p[1] * oblique.n[1] + p[2] * oblique.n[2] - oblique.d; if (poly.cap) assert(Math.abs(s) < 1e-7, 'cap-on-plane'); else if (side === 'negative') assert(s <= 1e-7, 'negative-clipped'); else assert(s >= -1e-7, 'positive-clipped'); }
+const wholeScene = S.scenePolygons(cubeGeo, oblique, 'whole'), ghostScene = S.scenePolygons(cubeGeo, oblique, 'ghost'), negScene = S.scenePolygons(cubeGeo, oblique, 'negative'), posScene = S.scenePolygons(cubeGeo, oblique, 'positive'), sepScene = S.scenePolygons(cubeGeo, oblique, 'separate');
+assert.equal(wholeScene.polygons.length, cubeGeo.faces.length); assert.equal(ghostScene.polygons[0].opacity, .23); assert.equal(negScene.polygons.length, split.negative.length); assert.equal(posScene.polygons.length, split.positive.length); assert.equal(sepScene.polygons.length, split.negative.length + split.positive.length);
+assert(S.renderScene(cubeGeo, oblique, 'whole').includes('sec-section-line')); assert(S.renderScene(cubeGeo, oblique, 'separate').includes('sec-cap')); assert(S.renderPlanar(obliqueSec, oblique).includes('sec-planar-shape'));
+assert(S.renderPlanar([], oblique).includes('sec-empty'));
+console.log('空间实验室纯几何回归通过：投影、视图差异、25 个多解候选、唯一/无解、数量过滤、六个立体的刚体展开闭合，以及截平面求交、半体裁剪/封口与近似标注。');

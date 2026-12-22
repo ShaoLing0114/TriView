@@ -45,9 +45,10 @@ const SPATIAL_TOOL_INFO = {
 const spatialState = {
   ready: false, grade: 'university', tab: 'build', cells: [], selected: null, history: [], future: [],
   tool: 'select', panMode: false, view: { yaw: -Math.PI / 4, pitch: Math.atan(1 / Math.sqrt(2)), zoom: 1, panX: 0, panY: 0 }, viewName: '等轴测',
-  message: '', checkConstraints: false, reverse: null, net: null, pointer: null, raf: 0, drag: null
+  message: '', checkConstraints: false, reverse: null, net: null, section: null, pointer: null, raf: 0, drag: null
 };
 let spNetRaf = 0, spNetLast = 0;
+let spSecRaf = 0;
 
 function spEsc(value) { return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 function spGrade() { return SPATIAL_GRADES[spatialState.grade] || SPATIAL_GRADES.university; }
@@ -432,22 +433,103 @@ function spNetHtml() {
   '</div>';
 }
 
+/* ---------- 动态截平面：位置 / 方向 / 倾角实时求交 ---------- */
+
+const SPATIAL_SECTION_MODES = [
+  ['whole', '完整立体'], ['ghost', '透明观察'], ['negative', '保留 A 侧'], ['positive', '保留 B 侧'], ['separate', '分离两部分']
+];
+function labSectionReset(keepMessage) {
+  spatialState.section = { kind: 'cube', azimuth: 35, elevation: 45, offset: 50, mode: 'whole', view: { yaw: -Math.PI / 4, pitch: .56, zoom: 1, panX: 0, panY: 0 } };
+  if (!keepMessage) spatialState.message = '截平面已复位：方位角 35°、倾角 45°、位置 50%。拖动滑块，截面交线会实时改变。';
+}
+function labSectionEnsure() { if (!spatialState.section) labSectionReset(true); }
+function labSectionModel() {
+  const st = spatialState.section, net = LabNets.get(st.kind, 0), geo = net.geo, plane = LabSection.planeFromControls(geo, st.azimuth, st.elevation, st.offset), section = LabSection.sectionPolygon(geo, plane), info = LabSection.classify(geo, section, st.kind);
+  return { st, net, geo, plane, section, info };
+}
+function labSectionShape(kind) {
+  if (!LabNets.SHAPES[kind]) return;
+  labSectionEnsure(); spSecRaf && cancelAnimationFrame(spSecRaf); spSecRaf = 0;
+  const st = spatialState.section; st.kind = kind; st.offset = 50; st.mode = 'whole'; st.view = { yaw: -Math.PI / 4, pitch: .56, zoom: 1, panX: 0, panY: 0 };
+  spatialState.message = '已切换为' + LabNets.nameOf(kind) + '。当前截平面的方位角 ' + st.azimuth + '°、倾角 ' + st.elevation + '°，可继续调节位置或方向。'; spatialRender();
+}
+function labSectionMode(mode) { const st = spatialState.section; if (!st || !SPATIAL_SECTION_MODES.some(m => m[0] === mode)) return; st.mode = mode; spatialState.message = '显示方式：' + SPATIAL_SECTION_MODES.find(m => m[0] === mode)[1] + (mode === 'negative' ? '（A 侧：n·p ≤ d）' : mode === 'positive' ? '（B 侧：n·p ≥ d）' : mode === 'separate' ? '（两侧沿法向拉开，检查两个实际半体）' : ''); spSecPaint(); }
+function labSectionSet(prop, value) {
+  const st = spatialState.section; if (!st) return; const v = Number(value);
+  if (prop === 'offset') { st.offset = LabCore.clamp(v, 4, 96); spatialState.message = '截平面位置 ' + Math.round(st.offset) + '%：沿法向平移，方向不变。'; }
+  else if (prop === 'azimuth') { st.azimuth = ((v % 360) + 360) % 360; spatialState.message = '截平面方位角 θ=' + Math.round(st.azimuth) + '°：改变截平面法向在水平面内的方向。'; }
+  else if (prop === 'elevation') { st.elevation = LabCore.clamp(v, 0, 90); spatialState.message = '截平面倾角 φ=' + Math.round(st.elevation) + '°：0° 为竖直平面，90° 为水平平面。'; }
+  spSecPaint();
+}
+function labSectionResetPlane() { labSectionReset(); spatialRender(); }
+function labSectionViewReset() { const st = spatialState.section; if (!st) return; st.view = { yaw: -Math.PI / 4, pitch: .56, zoom: 1, panX: 0, panY: 0 }; spatialState.message = '观察视角已复位；截平面参数保持不变。'; spSecPaint(); }
+function labSecSchedule() { if (spSecRaf) return; spSecRaf = requestAnimationFrame(() => { spSecRaf = 0; spSecPaint(); }); }
+function labSectionBind() {
+  const box = $('secMainSvg'); if (!box) return; let drag = null;
+  box.onpointerdown = e => { if (e.button !== undefined && e.button !== 0) return; const st = spatialState.section; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: st.view.yaw, pitch: st.view.pitch }; try { box.setPointerCapture(e.pointerId); } catch { /* ignore */ } e.preventDefault(); };
+  box.onpointermove = e => { if (!drag || drag.id !== e.pointerId) return; const st = spatialState.section; st.view.yaw = drag.yaw - (e.clientX - drag.x) * .009; st.view.pitch = LabCore.clamp(drag.pitch + (e.clientY - drag.y) * .008, -.3, 1.45); labSecSchedule(); };
+  box.onpointerup = e => { if (!drag) return; try { box.releasePointerCapture(drag.id); } catch { /* ignore */ } drag = null; };
+  box.onpointercancel = () => { drag = null; };
+  box.onwheel = e => { e.preventDefault(); const st = spatialState.section; st.view.zoom = LabCore.clamp(st.view.zoom * Math.exp(-e.deltaY * .001), .65, 2.05); st.view.panX = 0; st.view.panY = 0; labSecSchedule(); };
+}
+function spSecReadout(model) {
+  const { st, section, info, plane } = model;
+  const sideText = { whole: '原始立体保持不变；橙色虚影是截平面，粗橙线是它与立体的交线。', ghost: '把立体透明化以观察截平面穿过的位置与截面轮廓；不改变真实几何。', negative: '只保留 A 侧（法向反侧 n·p ≤ d）；橙色封口是实际截面。', positive: '只保留 B 侧（法向正侧 n·p ≥ d）；橙色封口是实际截面。', separate: '两侧都是真实裁剪后的半体，沿法向平移拉开；橙色面是切割生成的截面。' }[st.mode];
+  if (!info.count) return '<p class="sec-none">截平面没有截到立体内部。请移动位置，或把倾角调到 0°–90° 之间。</p>';
+  return '<p><b>' + info.name + '</b>　·　' + info.count + ' 个交点　·　面积 ≈ ' + info.area.toFixed(2) + ' 平方模型单位</p><p class="sp-small">' + spEsc(sideText) + '</p>';
+}
+function spSecPaint() {
+  const host = $('secMainSvg'), st = spatialState.section; if (!host || !st) return;
+  const model = labSectionModel(), { geo, plane, section, info } = model;
+  host.innerHTML = LabSection.renderScene(geo, plane, st.mode, { view: st.view });
+  $('secFlatSvg').innerHTML = LabSection.renderPlanar(section, plane);
+  $('secShapeName').textContent = info.count ? info.name : '没有截面';
+  $('secReadout').innerHTML = spSecReadout(model);
+  $('secOffset').value = st.offset; $('secOffsetVal').textContent = Math.round(st.offset) + '%';
+  $('secAz').value = st.azimuth; $('secAzVal').textContent = Math.round(st.azimuth) + '°';
+  $('secElev').value = st.elevation; $('secElevVal').textContent = Math.round(st.elevation) + '°';
+  $('secModeLabel').textContent = SPATIAL_SECTION_MODES.find(m => m[0] === st.mode)[1];
+  $('secShapeMeta').textContent = info.count ? '截面位于截平面上，所有顶点同时满足 n·p = d。' : '可以把位置滑块拖回中间，或选“复位截平面”。';
+  $('secFormula').textContent = info.formula || '';
+  document.querySelectorAll('[data-sec-mode]').forEach(b => b.classList.toggle('on', b.getAttribute('data-sec-mode') === st.mode));
+  const status = $('labStatus'); if (status) status.textContent = spatialState.message;
+}
+function spSecHtml() {
+  labSectionEnsure(); const st = spatialState.section, model = labSectionModel(), { geo, plane, section, info } = model, net = LabNets.get(st.kind, 0);
+  const shapes = Object.keys(LabNets.SHAPES).map(k => '<button type="button" class="' + (k === st.kind ? 'on ' : '') + (LabNets.SHAPES[k].exact ? 'exact' : 'approx') + '" onclick="labSectionShape(\'' + k + '\')">' + LabNets.nameOf(k) + '<small>' + (LabNets.SHAPES[k].exact ? '精确' : '近似') + '</small></button>').join('');
+  const modes = SPATIAL_SECTION_MODES.map(([id, label]) => '<button type="button" data-sec-mode="' + id + '" class="' + (st.mode === id ? 'on' : '') + '" onclick="labSectionMode(\'' + id + '\')">' + label + '</button>').join('');
+  const approx = st.kind === 'cylinder' || st.kind === 'cone';
+  return '<div class="sp-sec">' +
+    '<div class="sp-sec-top"><div><span class="sp-kicker">截平面 ⇄ 截面</span><h2>截一截，看看交线与截面</h2><p>拖动位置滑块，截平面沿法向平移；改变方向角与倾角，实时求它与立体的真实棱交点。切割后的两侧由同一组顶点坐标裁剪生成。</p></div><div class="sp-net-shapes" aria-label="截面对象">' + shapes + '</div></div>' +
+    '<div class="sp-sec-grid"><section class="sp-panel sp-sec-main"><h3>截切演示 <small id="secModeLabel">' + SPATIAL_SECTION_MODES.find(m => m[0] === st.mode)[1] + '</small></h3><div id="secMainSvg" class="sp-sec-viewport">' + LabSection.renderScene(geo, plane, st.mode, { view: st.view }) + '</div><div class="sp-sec-hint">拖动视图旋转 · 滚轮缩放 · 截平面数值实时生效</div><div id="secReadout" class="sp-sec-readout">' + spSecReadout(model) + '</div></section>' +
+      '<section class="sp-panel sp-sec-side"><h3>控制截平面 <small>位置 · 方位角 · 倾角</small></h3><div class="sp-sec-modes">' + modes + '</div>' +
+        '<label class="sp-sec-range"><span><b>位置</b><small>沿法向平移</small></span><span class="sp-sec-inputwrap"><input id="secOffset" type="range" min="4" max="96" step="1" value="' + st.offset + '" oninput="labSectionSet(\'offset\',this.value)"><output id="secOffsetVal">' + Math.round(st.offset) + '%</output></span></label>' +
+        '<label class="sp-sec-range"><span><b>方位角 θ</b><small>水平面内法向方向</small></span><span class="sp-sec-inputwrap"><input id="secAz" type="range" min="0" max="360" step="1" value="' + st.azimuth + '" oninput="labSectionSet(\'azimuth\',this.value)"><output id="secAzVal">' + Math.round(st.azimuth) + '°</output></span></label>' +
+        '<label class="sp-sec-range"><span><b>倾角 φ</b><small>0° 竖直 · 90° 水平</small></span><span class="sp-sec-inputwrap"><input id="secElev" type="range" min="0" max="90" step="1" value="' + st.elevation + '" oninput="labSectionSet(\'elevation\',this.value)"><output id="secElevVal">' + Math.round(st.elevation) + '°</output></span></label>' +
+        '<div class="sp-sec-resetrow"><button type="button" class="sp-btn" onclick="labSectionResetPlane()">↺ 复位截平面</button><button type="button" class="sp-btn" onclick="labSectionViewReset()">对正观察视角</button></div>' +
+        '<div class="sp-sec-shapebox"><div class="sp-sec-shapehead"><h4>截面真实形状</h4><span id="secShapeName">' + (info.count ? info.name : '没有截面') + '</span></div><div id="secFlatSvg">' + LabSection.renderPlanar(section, plane) + '</div><p id="secFormula" class="sp-small">' + spEsc(info.formula) + '</p><p id="secShapeMeta" class="sp-small">' + (info.count ? '截面位于截平面上，所有顶点同时满足 n·p = d。' : '可以把位置滑块拖回中间，或选“复位截平面”。') + '</p></div>' +
+      '</section></div>' +
+    '<div class="sp-sec-meta ' + (approx ? 'approx' : 'exact') + '"><strong>' + (approx ? '≈ 曲面按 24 片近似求交' : '✓ 精确凸多面体求交') + '</strong><p>' + (approx ? '当前对象是' + LabNets.nameOf(st.kind) + '的 24 片多面体近似：截线本质是这些面的交线，可能显示为 24 边形或更少边。理想曲面的截面类型见右侧说明；不会把近似结果冒充连续曲面的精确截线。' : '截平面 n·p = d 与每个面求交，得到多边形截面；Sutherland–Hodgman 裁剪每个原面并添加实际截面封口，形成切割后的两侧。') + '</p></div>' +
+  '</div>';
+}
+
 function spatialPageHtml() {
   const g = spGrade();
   const grades = Object.entries(SPATIAL_GRADES).map(([id, x]) => '<button type="button" class="' + (id === spatialState.grade ? 'on' : '') + '" onclick="labGrade(\'' + id + '\')">' + x.label + '</button>').join('');
-  const tabs = [['build', g.buildTab], ['reverse', g.reverseTab], ['net', '展开与折叠']].map(([id, label]) => '<button type="button" role="tab" aria-selected="' + (spatialState.tab === id) + '" class="' + (spatialState.tab === id ? 'on' : '') + '" onclick="labTab(\'' + id + '\')">' + label + '</button>').join('');
+  const tabs = [['build', g.buildTab], ['reverse', g.reverseTab], ['net', '展开与折叠'], ['section', '截面探索']].map(([id, label]) => '<button type="button" role="tab" aria-selected="' + (spatialState.tab === id) + '" class="' + (spatialState.tab === id ? 'on' : '') + '" onclick="labTab(\'' + id + '\')">' + label + '</button>').join('');
   return '<div class="sp-hero"><div><div class="sp-kicker">' + g.tag + '</div><h1>' + g.title + '</h1><p>' + g.intro + '</p></div><div class="sp-grades" aria-label="学段入口"><small>我的学段</small>' + grades + '</div></div>' +
     '<div class="sp-tabs" role="tablist">' + tabs + '<span class="sp-tabs-note">3D → 2D · 2D → 3D · 多种答案都有效</span></div>' +
-    (spatialState.tab === 'reverse' ? spReverseHtml() : spatialState.tab === 'net' ? spNetHtml() : spBuilderHtml()) +
+    (spatialState.tab === 'reverse' ? spReverseHtml() : spatialState.tab === 'net' ? spNetHtml() : spatialState.tab === 'section' ? spSecHtml() : spBuilderHtml()) +
     '<div id="labStatus" class="sp-status" role="status">' + spEsc(spatialState.message) + '</div>';
 }
 function spatialRender() {
   const root = $('labRoot'); if (!root) return;
   root.innerHTML = spatialPageHtml();
   if (spatialState.tab === 'build') spatialBindEvents();
+  else if (spatialState.tab === 'section') labSectionBind();
 }
 function labGrade(id) { if (!SPATIAL_GRADES[id]) return; spatialState.grade = id; spSavePrefs(); spatialRender(); }
-function labTab(tab) { if (tab !== 'build' && tab !== 'reverse' && tab !== 'net') return; if (spatialState.tab === 'net' && tab !== 'net') spNetStop(); spatialState.tab = tab; spatialRender(); }
+function labTab(tab) { if (!['build', 'reverse', 'net', 'section'].includes(tab)) return; if (spatialState.tab === 'net' && tab !== 'net') spNetStop(); if (tab === 'section') labSectionEnsure(); spatialState.tab = tab; spatialRender(); }
 function labView() {
   mode = 7;
   if (!spatialState.ready) {

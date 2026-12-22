@@ -189,6 +189,51 @@
 .sp-net-variant button{border:1px solid #cfe1db;border-radius:8px;background:#fff;color:#2b6061;font-size:11px;font-weight:650;padding:6px 9px}
 .sp-net-variant button:hover:not(:disabled){border-color:#75bcb0;background:#f3fbf8}
 .sp-net-variant button:disabled{opacity:.45}
+/* 动态截平面 */
+.sp-sec{display:flex;flex-direction:column;gap:12px}
+.sp-sec-top{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.sp-sec-top h2{font-size:22px;line-height:1.4;margin:4px 0 5px;color:#10363e;font-weight:780}
+.sp-sec-top p{margin:0;color:#5b777b;font-size:13px;line-height:1.75;max-width:720px}
+.sp-sec-grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(310px,.88fr);gap:13px;align-items:start}
+.sp-sec-main,.sp-sec-side{min-width:0}
+.sp-sec-main h3 small{display:inline;margin-left:8px;color:#a3531f;font-size:11px}
+.sp-sec-viewport{border:1px solid #d8e7e1;border-radius:13px;background:#f4faf8;min-height:380px;overflow:hidden;touch-action:none;cursor:grab;position:relative}
+.sp-sec-viewport:active{cursor:grabbing}
+.sp-sec-viewport .sec-svg{display:block;width:100%;height:auto;max-height:455px}
+.sec-surface{stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.sec-cap{vector-effect:non-scaling-stroke}
+.sec-section-line,.sec-plane{vector-effect:non-scaling-stroke}
+.sp-sec-hint{font-size:10.5px;color:#7b9294;margin-top:6px;padding-left:3px}
+.sp-sec-readout{margin-top:8px;border:1px solid #d6e6df;border-radius:10px;padding:9px 11px;background:#f8fbfa;font-size:12px;line-height:1.7;color:#365d61}
+.sp-sec-readout p{margin:0}
+.sp-sec-readout p+p{margin-top:2px}
+.sp-sec-readout .sec-none{color:#984e1b}
+.sp-sec-modes{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.sp-sec-modes button{border:1px solid #d3e3dd;border-radius:7px;background:#fff;color:#416568;font-size:11px;font-weight:650;padding:5px 7px}
+.sp-sec-modes button:hover{border-color:#78bfb3;background:#f0faf7}
+.sp-sec-modes button.on{background:#0b7b72;border-color:#0b7b72;color:#fff}
+.sp-sec-range{display:flex;align-items:center;gap:9px;margin:0 0 9px;padding:8px 9px;border:1px solid #e0ebe7;border-radius:9px;background:#fbfdfc}
+.sp-sec-range>span:first-child{width:80px;flex:none;line-height:1.45}
+.sp-sec-range b{display:block;font-size:11.5px;color:#2e5a5d}
+.sp-sec-range small{display:block;font-size:9.5px;color:#819697;line-height:1.5}
+.sp-sec-inputwrap{display:flex;align-items:center;gap:5px;flex:1;min-width:0}
+.sp-sec-inputwrap input{flex:1;min-width:0;accent-color:#127f74;cursor:ew-resize}
+.sp-sec-inputwrap output{width:41px;flex:none;text-align:right;font-size:11px;font-weight:750;color:#0b6f65}
+.sp-sec-resetrow{display:flex;gap:5px;flex-wrap:wrap;margin:2px 0 11px}
+.sp-sec-resetrow .sp-btn{padding:6px 8px;font-size:11px}
+.sp-sec-shapebox{border:1px solid #d8e6e1;border-radius:11px;background:#fbfdfc;padding:10px 10px 8px}
+.sp-sec-shapehead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+.sp-sec-shapehead h4{margin:0!important;font-size:12px;color:#28565a}
+.sp-sec-shapehead span{font-size:11px;font-weight:700;color:#0b6e63;background:#e6f6f0;border-radius:5px;padding:2px 6px}
+#secFlatSvg{display:flex;align-items:center;justify-content:center;min-height:150px}
+.sec-planar-svg{display:block;width:100%;height:auto;max-height:215px}
+.sec-empty{font-size:11.5px;color:#8c6a4d;background:#fff5ea;border:1px dashed #e4bd96;border-radius:9px;padding:24px 12px;text-align:center;width:100%}
+.sp-sec-shapebox .sp-small{margin:7px 0 0!important;line-height:1.65}
+.sp-sec-meta{border:1px solid #c8dfd7;border-radius:12px;padding:10px 13px;background:#f4faf7}
+.sp-sec-meta.approx{border-color:#e4c399;background:#fff8ef}
+.sp-sec-meta strong{display:block;font-size:12.5px;color:#0d7064;margin-bottom:2px}
+.sp-sec-meta.approx strong{color:#8a501b}
+.sp-sec-meta p{margin:0;color:#557277;font-size:11.5px;line-height:1.7}
 @media(max-width:1080px){
   .sp-hero h1{font-size:29px}
   .sp-builder{grid-template-columns:226px minmax(0,1fr);grid-template-areas:"controls stage" "views views"}
@@ -231,6 +276,10 @@
   .sp-speed{margin-left:0}
   .sp-net-meta{display:block}
   .sp-net-variant{margin-top:8px}
+  .sp-sec-top h2{font-size:20px}
+  .sp-sec-grid{grid-template-columns:1fr}
+  .sp-sec-viewport{min-height:280px}
+  .sp-sec-range>span:first-child{width:74px}
 }
 @media(max-width:420px){
   .sp-candidates{grid-template-columns:1fr}
