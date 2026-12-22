@@ -9,7 +9,8 @@ hint:'M9 18Q9 16 7 14A7 7 0 1 1 17 14Q15 16 15 18ZM10 22H14',
 right:'M4 12H20M14 6 20 12 14 18',reset:'M3 4V10H9M3 10A9 9 0 1 1 5 18',
 save:'M4 3H17L21 7V21H3V3ZM8 3V10H16V3M8 21V15H16V21',
   share:'M10 13A4 4 0 0 0 16 13L20 9A4 4 0 0 0 14 3L11 6M14 11A4 4 0 0 0 8 11L4 15A4 4 0 0 0 10 21L13 18',
-  ai:'M12 2L14.4 8.8L21.5 11.5L14.4 14.2L12 21L9.6 14.2L2.5 11.5L9.6 8.8ZM19 2V6M17 4H21'};
+  ai:'M12 2L14.4 8.8L21.5 11.5L14.4 14.2L12 21L9.6 14.2L2.5 11.5L9.6 8.8ZM19 2V6M17 4H21',
+  lab:'M4 20V8L12 3 20 8V20M8 20V11H16V20M9 7H15M12 4.6V9.4'};
 function ic(k){return '<i><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg></i>'}
 const Q=[], cats=["教材全章","制图基础","AutoCAD","点线面","立体投影","组合体","轴测图","机件表达","标准件与常用件","零件图","装配图","展开与焊接","推导拓展","异形专练"];
 const levels=['全部难度','中档题','拔高题'];
