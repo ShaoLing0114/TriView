@@ -13,10 +13,19 @@ function closeBox(){$('modal').close()}
 // 仅用于显示：数值和单位之间用不换行空格，避免“80”和“mm”被拆到两行；题库原文不变。
 const keepUnits=s=>s.replace(/(\d)\s+(?=[A-Za-zμ°])/g,'$1\u00a0');
 function navReveal(){let n=$('nav'),s=n&&n.querySelector?n.querySelector('.sel'):null;if(!s||(window.innerWidth||0)<=0||window.innerWidth>760)return;let nr=n.getBoundingClientRect(),sr=s.getBoundingClientRect();n.scrollLeft=Math.max(0,n.scrollLeft+(sr.left-nr.left)-(n.clientWidth-s.offsetWidth)/2)}
-function nav(){ let n=$('nav');n.innerHTML=['专项练习','模拟测验','错题本','收藏夹','知识速查','作图工坊','AI 助教','空间实验室'].map((x,i)=>'<button class="'+(mode===i?'sel':'')+'" onclick="go('+i+')">'+ic(['book','clock','list','star','grid','cube','ai','lab'][i])+x+'</button>').join('');$('data').innerHTML=ic('save')+'学习记录';if((window.innerWidth||0)>0&&window.innerWidth<=760)requestAnimationFrame(navReveal)}
+function nav(){
+ const pages=[[9,'首页','book'],[8,'三视图','cube'],[7,'空间实验室','lab'],[4,'学习','grid'],[0,'练习','list'],[6,'AI 助教','ai']];
+ const current=mode<=3?0:mode===5?4:mode;
+ $('nav').innerHTML=pages.map(([id,title,icon])=>{
+   const action=id===9?"Home6.show('grade')":id===0?"Home6.show('practice')":id===4?"Home6.show('study')":'go('+id+')';
+   return `<button class="${current===id?'sel':''}" onclick="${action}">${ic(icon)}${title}</button>`;
+ }).join('');
+ $('data').innerHTML=ic('save')+'学习记录';
+ if((window.innerWidth||0)>0&&window.innerWidth<=760)requestAnimationFrame(navReveal);
+}
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('resize',()=>{if((window.innerWidth||0)>0&&window.innerWidth<=760)requestAnimationFrame(navReveal)});
 function busy(){return mode===1&&stamp&&!review}
-function go(m){if(busy()&&!confirm('当前测验还没交卷，确定退出并放弃本次作答吗？'))return;clearInterval(timer);stamp=0;review=false;if(mode===7&&m!==7&&typeof labLeave==='function')labLeave();if(mode===6&&m!==6&&typeof spatialState!=='undefined')spatialState.aiContext=false;mode=m;nav();if(!m)return practice(cat,db.last);if(m===1)return setup();if(m===4)return notes();if(m===5)return workshop();if(m===6)return aiView();if(m===7)return labView();collection()}
+function go(m){if(busy()&&!confirm('当前测验还没交卷，确定退出并放弃本次作答吗？'))return;clearInterval(timer);stamp=0;review=false;if(mode===7&&m!==7&&typeof labLeave==='function')labLeave();if(mode===6&&m!==6&&typeof spatialState!=='undefined')spatialState.aiContext=false;mode=m;nav();if(!m)return practice(cat,db.last);if(m===1)return setup();if(m===4)return notes();if(m===5)return workshop();if(m===6)return aiView();if(m===7)return labView();if(m===8)return Maker.render();if(m===9)return Home6.render();collection()}
 
 // 打开题目。考试时恢复当次选项顺序、已选答案及绘图状态。
 function openQ(i){
@@ -68,10 +77,10 @@ function finish(auto=false){if(!busy())return;let n=exam.filter((e,i)=>!complete
 function report(){$('app').innerHTML='<section class="box panel"><h2>本次测验</h2><div class="big">'+exam.filter(e=>e.ok).length*10+' 分</div><p>点击任意一题查看你的答案与解析。</p><div class="list">'+deck.map((q,i)=>'<button onclick="openQ('+i+')">'+(i+1)+' · '+levels[q.lv]+' · '+q.topic+'<span class="'+(exam[i].ok?'yes':'no')+'">'+(exam[i].ok?'正确':exam[i].sel===null?'未答':'错误')+'</span></button>').join('')+'</div><p><button onclick="go(1)">再测一次</button></p></section>'}
 
 // 本地进度备份和恢复。
-function dataBox(){popup('学习记录','<p>已练 '+Object.keys(db.rec).length+' / '+Q.length+' 题，最近答对 '+Object.values(db.rec).filter(Boolean).length+' 题，收藏 '+db.fav.length+' 题。</p><p>记录仅保存在本机当前浏览器中。换设备、移动文件或清理浏览器数据前，请先导出备份。分享 HTML 文件不会包含你的记录。</p><div class="tools"><button onclick="backup()">导出 JSON</button><button onclick="$(\'imp\').click()">导入备份</button><input style="display:none" id="imp" type="file" accept=".json" onchange="restore(this)"></div>')}
+function dataBox(){popup('学习记录','<p>已练 '+Object.keys(db.rec).length+' / '+Q.length+' 题，最近答对 '+Object.values(db.rec).filter(Boolean).length+' 题，收藏 '+db.fav.length+' 题。</p><p>记录仅保存在本机当前浏览器中。换设备、移动文件或清理浏览器数据前，请先导出备份。分享 HTML 文件不会包含你的记录。此处备份只含练习记录。搭建模型请在三视图中单独导出。</p><div class="tools"><button onclick="backup()">导出 JSON</button><button onclick="$(\'imp\').click()">导入备份</button><input style="display:none" id="imp" type="file" accept=".json" onchange="restore(this)"></div>')}
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='TriView-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 async function restore(input){try{let file=input.files[0];if(!file)return;if(file.size>100000)throw Error();let x=JSON.parse(await file.text());if(!valid(x))throw Error();if(!confirm('导入 '+Object.keys(x.rec).length+' 道练习记录？同题以备份为准，收藏将合并。'))return;Object.assign(db.rec,x.rec);db.fav=[...new Set(db.fav.concat(x.fav))];save();closeBox();if(mode===0)render();else if(mode===2||mode===3)collection();toast('已合并备份')}catch{alert('文件格式不正确，请选择本站导出的 JSON。')}}
-function help(){popup('使用说明','<p>异形专练可点击图纸放大。选择「旋转实体」观察遮挡关系。正截形与斜截形按红线箭头方向观察，作答后可用「切面复盘」对比四个切割位置。补线题仅判断着色段，不判断轴线和尺寸线。<br>图形题可左右拖动改变观察角度，上下拖动调整俯仰。主视方向始终以模型上的箭头为准，高度图以标注的前后方向为准。轮廓题只比较外形，方格不代表实体棱线。</p><p>用题卡跳转。与同学交流时发送题号，例如 T098，在知识速查中输入题号即可定位，也可搜索“勘误”或书页编号。每次练习会打乱选项顺序，请避免只记字母。</p><p>视图默认采用第一角画法，投影法对照和明确指定第三角的题目按题意作答。作图工坊使用鼠标或触笔绘制，逐步核对后自行评分。尺寸数字表示实际尺寸，屏幕图不能直接量取。剖面线仅表示切到的材料，不能把整个可见投影都填上斜线。截面实形与它的投影可能不同。</p><p>如发现问题，请记录题号、题干和具体图形，便于核对。本题库按教材知识点独立编题，未内置书页或原课件。</p>')}
+function help(){popup('使用说明','<p><b>三视图搭建台</b>　选择积木，点底板或已有表面放置。选「移动」水平拖动，修改底 Z 调高。用「设为挖孔」从所有实体扣除该件。按 Esc 返回选择，Ctrl+D 复制，Ctrl+Z 撤销。</p><p><b>组合体反推</b>　填满三个方向的实体投影，通孔留白。点击自动分件后可切换候选。候选按 16 格采样验证，未使用工程图中的虚线约束。</p><p>异形专练可点击图纸放大。选择「旋转实体」观察遮挡关系。正截形与斜截形按红线箭头方向观察，作答后可用「切面复盘」对比四个切割位置。补线题仅判断着色段，不判断轴线和尺寸线。<br>图形题可左右拖动改变观察角度，上下拖动调整俯仰。主视方向始终以模型上的箭头为准，高度图以标注的前后方向为准。轮廓题只比较外形，方格不代表实体棱线。</p><p>用题卡跳转。与同学交流时发送题号，例如 T098，在知识速查中输入题号即可定位，也可搜索“勘误”或书页编号。每次练习会打乱选项顺序，请避免只记字母。</p><p>视图默认采用第一角画法，投影法对照和明确指定第三角的题目按题意作答。作图工坊使用鼠标或触笔绘制，逐步核对后自行评分。尺寸数字表示实际尺寸，屏幕图不能直接量取。剖面线仅表示切到的材料，不能把整个可见投影都填上斜线。截面实形与它的投影可能不同。</p><p>如发现问题，请记录题号、题干和具体图形，便于核对。本题库按教材知识点独立编题，未内置书页或原课件。</p>')}
 function shareQ(){
 let id=qnow().id,online=/^https?:$/.test(location.protocol),text=online?location.href.split('#')[0]+'#'+id:'三视界 · '+id+'（在知识速查中搜索题号）';
 popup('分享本题','<p>请分享题号或网页链接。选择题的选项每次打乱，交流时请描述图形或答案内容。</p><input readonly id="sharing"><p><button onclick="copyText()">复制</button></p>');
@@ -83,7 +92,7 @@ function route(){
   if(busy())return;
   const linked=questionById(location.hash.slice(1).toUpperCase());
   if(linked)practice(0,linked.id);
-  else go(0);
+  else Home6.show('grade');
 }
 save();
 route();

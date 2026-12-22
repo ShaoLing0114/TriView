@@ -43,5 +43,5 @@ def build(output):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("output", nargs="?", type=Path, default=ROOT/"dist"/"TriView_v5_1.html")
+    cli.add_argument("output", nargs="?", type=Path, default=ROOT/"dist"/"TriView_v6_0.html")
     build(cli.parse_args().output)

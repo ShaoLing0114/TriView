@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b7b72">
-<title>三视界 · 机械制图 | 第 7 版分级练习</title>
+<title>三视界 6.0 · 空间几何与工程制图</title>
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/study.css">
 <link rel="stylesheet" href="assets/workshop.css">
@@ -14,9 +14,11 @@
 <link rel="stylesheet" href="js/vendor/katex.min.css">
 <link rel="stylesheet" href="assets/print.css">
 <link rel="stylesheet" href="assets/mobile.css">
+<link rel="stylesheet" href="assets/three-views.css">
+<link rel="stylesheet" href="assets/v6.css">
 </head>
 <body>
-<header><div class="wrap bar"><div class="brand"><svg width="38" height="40" viewBox="0 0 38 40"><path fill="#099e94" d="M19 1 37 11 19 21 1 11Z"/><path fill="#19394f" d="M1 14 17.5 23V40L1 30Z"/><path fill="#38bdb0" d="M37 14 20.5 23V40L37 30Z"/><path fill="white" d="M19 7 26 11 19 15 12 11Z"/></svg>三视界 <small>TriView <em>5.1</em></small></div><nav id="nav"></nav><button class="flat" onclick="dataBox()" id="data"></button></div></header>
+<header><div class="wrap bar"><div class="brand"><svg width="38" height="40" viewBox="0 0 38 40"><path fill="#099e94" d="M19 1 37 11 19 21 1 11Z"/><path fill="#19394f" d="M1 14 17.5 23V40L1 30Z"/><path fill="#38bdb0" d="M37 14 20.5 23V40L37 30Z"/><path fill="white" d="M19 7 26 11 19 15 12 11Z"/></svg>三视界 <small>TriView <em>6.0</em></small></div><nav id="nav"></nav><button class="flat" onclick="dataBox()" id="data"></button></div></header>
 <main class="wrap" id="app"></main><footer class="wrap row"><span id="status"></span><button class="flat" onclick="log4()">勘误记录</button><button class="flat" onclick="sources()">教材与国标</button><button class="flat" onclick="help()">使用说明</button></footer>
 <dialog id="modal"></dialog><div id="msg" role="status"></div>
 
@@ -48,9 +50,15 @@
 <script src="js/lab-challenge.js"></script>
 <script src="js/lab-core.js"></script>
 <script src="js/lab-reverse-mvp.js"></script>
+<script src="js/three-views.js"></script>
 <script src="js/lab.js"></script>
 <script src="js/ai-vendor-data.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/maker-core.js"></script>
+<script src="js/maker-render.js"></script>
+<script src="js/maker-cad.js"></script>
+<script src="js/maker.js"></script>
+<script src="js/home6.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

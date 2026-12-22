@@ -10,26 +10,22 @@ const SPATIAL_GRADES = {
   primary: {
     label: '小学', title: '用小正方体搭一搭', tag: '观察 · 搭建 · 想象',
     intro: '转动小正方体组合，从正面、上面、右面看看它是什么样子；也可以反过来，按照看到的方格搭出来。',
-    buildTab: '搭一搭 · 看三面', reverseTab: '按视图搭积木',
-    gate: '观察物体 · 搭小正方体 · 从不同方向看', thirdView: 'right', engineering: false
+    thirdView: 'right', engineering: false
   },
   junior: {
-    label: '初中', title: '三视图实验室', tag: '正投影 · 空间想象',
+    label: '初中', title: '投影与视图练习', tag: '正投影 · 空间想象',
     intro: '动手搭建立体模型，观察主视图、俯视图、左视图怎样随模型变化；左视图由左侧观察并按镜像位置重算。再从三组视图出发，找出所有符合条件的模型。',
-    buildTab: '立体与三视图', reverseTab: '三视图反推',
-    gate: '投影与视图 · 主视图、左视图、俯视图 · 展开图', thirdView: 'left', engineering: false
+    thirdView: 'left', engineering: false
   },
   high: {
     label: '高中', title: '空间几何实验室', tag: '空间位置 · 约束推理',
     intro: '用可操作的立体与三视图检验空间关系：同一组视图可能对应多个立体，约束不足时不能断言唯一。',
-    buildTab: '空间模型与正投影', reverseTab: '由三视图还原',
-    gate: '空间几何 · 三视图与截面 · 由视图还原', thirdView: 'right', engineering: false
+    thirdView: 'right', engineering: false
   },
   university: {
     label: '大学工程制图', title: '工程制图实验室', tag: '第一角画法 · 投影规律',
     intro: '以模型数据实时生成标准三视图：主视图、俯视图、左视图按“长对正、高平齐、宽相等”对位，可开关辅助线核对投影关系；再从二维约束反求三维候选。',
-    buildTab: '建模与投影', reverseTab: '视图反求 • 多解检查',
-    gate: '第一角画法 · 标准三视图 · 投影与截面实验', thirdView: 'left', engineering: true
+    thirdView: 'left', engineering: true
   }
 };
 const SPATIAL_VIEW_BUTTONS = [
@@ -953,10 +949,6 @@ function spChallengeHtml() {
   return '<div class="sp-chal">' + head + '<div class="sp-panel chal-result"><span class="sp-kicker">本局结束</span><h2>' + c.score + ' 分' + (c.newBest ? ' · 新纪录' : '') + '</h2><div class="chal-stats"><span><b>' + c.correct + '</b>答对</span><span><b>' + c.asked + '</b>已答</span><span><b>' + acc + '%</b>正确率</span><span><b>' + c.mistakes.length + '</b>错因记录</span></div><div class="chal-result-actions"><button type="button" class="sp-btn primary" onclick="labChallengeStart()">再来一局</button><button type="button" class="sp-btn" onclick="labTab(\'build\')">去自由探索</button></div></div><div class="sp-panel chal-review"><h3>错因回顾 <small>点开看每处真实视图差异</small></h3>' + spChalReviewHtml(c) + '</div><div class="sp-panel chal-history"><h3>最近挑战记录 <small>仅本机浏览器 · 最多 20 局</small></h3>' + (hist ? '<div class="chal-historywrap"><table><thead><tr><th>时间</th><th>得分</th><th>答对 / 已答</th><th>时限</th></tr></thead><tbody>' + hist + '</tbody></table></div>' : '<p class="sp-small">还没有历史记录。</p>') + '<button type="button" class="sp-btn" onclick="labExportChallengeHistory()">导出挑战记录 JSON</button></div></div>';
 }
 
-function spatialGradeGateHtml() {
-  const cards = Object.entries(SPATIAL_GRADES).map(([id, g]) => '<button type="button" class="sp-gate-card grade-' + id + '" onclick="labGrade(\'' + id + '\')"><span class="sp-gate-mark">' + ({ primary: '观', junior: '影', high: '理', university: '图' }[id]) + '</span><strong>' + g.label + '</strong><small>' + g.gate + '</small><em>进入实验室 →</em></button>').join('');
-  return '<div class="sp-gate"><div class="sp-gate-copy"><span class="sp-kicker">首次进入 · 先选学段</span><h1>你想从哪个学段开始？</h1><p>不同学段会切换术语、说明和默认视图。先选择适合的入口；进入后仍可在实验室顶部随时切换，选择只保存在当前浏览器。</p></div><div class="sp-gate-grid">' + cards + '</div><p class="sp-gate-note">这里只调整界面、术语与提示层，不代表已经完成对应的正式课标或教材课程包。圆柱、圆锥等曲面内容会明确标注近似。</p></div>';
-}
 function spMobileViewsToggle() { spatialState.mobileViewsOpen = !spatialState.mobileViewsOpen; spatialRender(); }
 function spMobileViewsHtml() {
   if (spatialState.tab !== 'build') return '';
@@ -964,13 +956,12 @@ function spMobileViewsHtml() {
   return '<aside class="sp-mobile-views' + (open ? '' : ' collapsed') + '" aria-label="固定三视图小窗"><div class="sp-mv-head"><strong>三视图小窗</strong><span>随模型实时更新</span><button type="button" onclick="spMobileViewsToggle()" aria-expanded="' + open + '">' + (open ? '收起' : '展开') + '</button></div>' + (open ? '<div class="sp-mv-cards">' + spatialProjectionCard('front') + spatialProjectionCard('top') + spatialProjectionCard(spThirdView()) + '</div>' : '') + '</aside>';
 }
 function spatialPageHtml() {
-  if (!spatialState.gradeChosen) return spatialGradeGateHtml();
   const g = spGrade();
   const saved = spReadSavedWorkspace();
   const grades = Object.entries(SPATIAL_GRADES).map(([id, x]) => '<button type="button" class="' + (id === spatialState.grade ? 'on' : '') + '" onclick="labGrade(\'' + id + '\')">' + x.label + '</button>').join('');
-  const tabs = [['build', g.buildTab], ['reverse', g.reverseTab], ['net', '展开与折叠'], ['section', '截面探索'], ['challenge', '限时挑战']].map(([id, label]) => '<button type="button" role="tab" aria-selected="' + (spatialState.tab === id) + '" class="' + (spatialState.tab === id ? 'on' : '') + '" onclick="labTab(\'' + id + '\')">' + label + '</button>').join('');
+  const tabs = [['build', '方块搭建'], ['reverse', '方块反推'], ['net', '展开与折叠'], ['section', '截面探索'], ['challenge', '限时挑战']].map(([id, label]) => '<button type="button" role="tab" aria-selected="' + (spatialState.tab === id) + '" class="' + (spatialState.tab === id ? 'on' : '') + '" onclick="labTab(\'' + id + '\')">' + label + '</button>').join('');
   return '<div class="sp-hero"><div><div class="sp-kicker">' + g.tag + '</div><h1>' + g.title + '</h1><p>' + g.intro + '</p></div><div class="sp-grades" aria-label="学段入口"><small>我的学段</small>' + grades + '</div></div>' +
-    '<div class="sp-tabs" role="tablist">' + tabs + '<span class="sp-tabs-note">3D → 2D · 2D → 3D · 多种答案都有效</span></div>' +
+    '<div class="sp-tabs" role="tablist"><button type="button" onclick="go(8)">三视图 · 柱锥与组合体</button>' + tabs + '<span class="sp-tabs-note">3D → 2D · 2D → 3D · 多种答案都有效</span></div>' +
     '<div class="sp-workspacebar"><span><b>实验进度</b> 仅保存到当前浏览器，不上传</span><span class="sp-saved">' + (saved ? '上次保存：' + spEsc(new Date(saved.savedAt).toLocaleString('zh-CN', { hour12: false })) : '还没有手动保存') + '</span><span class="sp-wsaveractions"><button type="button" class="sp-btn" onclick="labSaveWorkspace()">保存实验</button><button type="button" class="sp-btn" onclick="labRestoreWorkspace()">恢复实验</button><button type="button" class="sp-btn" onclick="labExportWorkspace()">导出 JSON</button><button type="button" class="sp-btn sp-ai-handoff" onclick="labAskAi()">AI 解读当前模型</button></span></div>' +
     (spatialState.tab === 'reverse' ? spReverseHtml() : spatialState.tab === 'net' ? spNetHtml() : spatialState.tab === 'section' ? spSecHtml() : spatialState.tab === 'challenge' ? spChallengeHtml() : spBuilderHtml()) +
     '<div id="labStatus" class="sp-status" role="status">' + spEsc(spatialState.message) + '</div>' + spMobileViewsHtml() + (spatialState.tab === 'build' ? '<div class="sp-mobile-spacer" aria-hidden="true"></div>' : '');
@@ -986,7 +977,7 @@ function labTab(tab) { if (!['build', 'reverse', 'net', 'section', 'challenge'].
 function labView() {
   mode = 7;
   if (!spatialState.ready) {
-    spRestorePrefs(); spatialState.ready = true;
+    spRestorePrefs(); spatialState.gradeChosen = true; spatialState.ready = true;
     spatialState.cells = LabCore.fromHeights(SPATIAL_PRESETS[0].heights);
     spReverseInit();
     spatialState.message = '模型已就绪。拖动旋转、滚轮缩放；切到“添加”后在方块露出的面上点一下，就能长出新的方块。';
