@@ -9,7 +9,8 @@ const ctx = vm.createContext({ console });
 vm.runInContext(fs.readFileSync(path.join(root, 'js/lab-core.js'), 'utf8'), ctx, { filename: 'lab-core.js' });
 vm.runInContext(fs.readFileSync(path.join(root, 'js/lab-nets.js'), 'utf8'), ctx, { filename: 'lab-nets.js' });
 vm.runInContext(fs.readFileSync(path.join(root, 'js/lab-section.js'), 'utf8'), ctx, { filename: 'lab-section.js' });
-const L = vm.runInContext('LabCore', ctx), N = vm.runInContext('LabNets', ctx), S = vm.runInContext('LabSection', ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'js/lab-challenge.js'), 'utf8'), ctx, { filename: 'lab-challenge.js' });
+const L = vm.runInContext('LabCore', ctx), N = vm.runInContext('LabNets', ctx), S = vm.runInContext('LabSection', ctx), C = vm.runInContext('LabChallenge', ctx);
 const P = { nx: 3, ny: 3, nz: 3 };
 const filled = (cells, view, size = P) => L.projection(cells, view, size).grid;
 
@@ -82,4 +83,14 @@ const wholeScene = S.scenePolygons(cubeGeo, oblique, 'whole'), ghostScene = S.sc
 assert.equal(wholeScene.polygons.length, cubeGeo.faces.length); assert.equal(ghostScene.polygons[0].opacity, .23); assert.equal(negScene.polygons.length, split.negative.length); assert.equal(posScene.polygons.length, split.positive.length); assert.equal(sepScene.polygons.length, split.negative.length + split.positive.length);
 assert(S.renderScene(cubeGeo, oblique, 'whole').includes('sec-section-line')); assert(S.renderScene(cubeGeo, oblique, 'separate').includes('sec-cap')); assert(S.renderPlanar(obliqueSec, oblique).includes('sec-planar-shape'));
 assert(S.renderPlanar([], oblique).includes('sec-empty'));
-console.log('空间实验室纯几何回归通过：投影、视图差异、25 个多解候选、唯一/无解、数量过滤、六个立体的刚体展开闭合，以及截平面求交、半体裁剪/封口与近似标注。');
+// 限时挑战题：随机体素真实投影，四个选项互异，干扰项差异可定位；搭建题的目标模型本身必满足约束。
+for (let seed = 1; seed <= 80; seed++) {
+  const r = C.rng(seed), p = C.projectionQuestion(r);
+  assert(['front', 'top', 'right'].includes(p.view)); assert.equal(p.options.length, 4, 'four options seed ' + seed); assert.equal(new Set(p.options.map(g => JSON.stringify(g))).size, 4, 'unique options seed ' + seed);
+  assert.equal(JSON.stringify(p.options[p.answer]), JSON.stringify(p.correctGrid)); assert.equal(p.correctGrid.length, 3); assert(p.cells.length >= 6 && C.randomModel(C.rng(seed)).cells.length >= 6);
+  assert(L.satisfies(p.cells, L.heightConstraints(L.toHeights(p.cells, 3, 3))));
+  for (let i = 0; i < 4; i++) { if (i === p.answer) assert.equal(C.diffGridMessages(p.options[i], p.correctGrid, p.view).length, 0); else assert(C.diffGridMessages(p.options[i], p.correctGrid, p.view).length > 0); }
+  const b = C.buildQuestion(r); assert.equal(L.satisfies(b.cells, b.constraints), true);
+}
+const cycleSeeded = C.rng(77); assert.equal(C.cycleHeight(0), 1); assert.notEqual(JSON.stringify(C.nextQuestion(cycleSeeded, 0)), JSON.stringify(C.nextQuestion(C.rng(77), 1)));
+console.log('空间实验室纯几何回归通过：投影、视图差异、25 个多解候选、唯一/无解、数量过滤、六个立体的刚体展开闭合、截平面求交/半体裁剪/近似标注，以及 80 组随机挑战题唯一选项与真实答案。');

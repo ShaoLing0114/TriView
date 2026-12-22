@@ -45,10 +45,11 @@ const SPATIAL_TOOL_INFO = {
 const spatialState = {
   ready: false, grade: 'university', tab: 'build', cells: [], selected: null, history: [], future: [],
   tool: 'select', panMode: false, view: { yaw: -Math.PI / 4, pitch: Math.atan(1 / Math.sqrt(2)), zoom: 1, panX: 0, panY: 0 }, viewName: '等轴测',
-  message: '', checkConstraints: false, reverse: null, net: null, section: null, pointer: null, raf: 0, drag: null
+  message: '', checkConstraints: false, reverse: null, net: null, section: null, challenge: null, pointer: null, raf: 0, drag: null
 };
 let spNetRaf = 0, spNetLast = 0;
 let spSecRaf = 0;
+let spChalTimer = 0, spChalEnd = 0;
 
 function spEsc(value) { return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 function spGrade() { return SPATIAL_GRADES[spatialState.grade] || SPATIAL_GRADES.university; }
@@ -513,13 +514,110 @@ function spSecHtml() {
   '</div>';
 }
 
+/* ---------- 限时挑战与错因分析：真实随机题、真实差异 ---------- */
+
+const SPATIAL_CHAL_BEST_KEY = 'triview.spatial.challenge.v1';
+function spChalLoadBest() { try { const o = JSON.parse(localStorage.getItem(SPATIAL_CHAL_BEST_KEY) || 'null'); return o && Number.isFinite(+o.score) ? { score: +o.score, correct: +o.correct || 0, asked: +o.asked || 0, at: o.at || '' } : { score: 0, correct: 0, asked: 0, at: '' }; } catch { return { score: 0, correct: 0, asked: 0, at: '' }; } }
+function spChalSaveBest(rec) { try { localStorage.setItem(SPATIAL_CHAL_BEST_KEY, JSON.stringify(rec)); } catch { /* 仅本次会话 */ } }
+function labChallengeEnsure() {
+  if (!spatialState.challenge) spatialState.challenge = { phase: 'idle', duration: 60, timeLeft: 60, score: 0, correct: 0, asked: 0, best: spChalLoadBest(), question: null, currentHeights: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], answered: false, feedback: null, mistakes: [], choice: null, newBest: false, rng: null, seed: 0 };
+}
+function labChallengeStopTimer() { if (spChalTimer) { clearInterval(spChalTimer); spChalTimer = 0; } }
+function labChallengeStart(duration, seed) {
+  labChallengeEnsure(); labChallengeStopTimer(); const prev = spatialState.challenge, dur = Math.max(1, Math.min(300, Number(duration) || 60));
+  const s = (seed == null ? ((Date.now() ^ Math.floor(performance.now() * 1000)) >>> 0) || 1 : seed) >>> 0;
+  spatialState.challenge = { phase: 'running', duration: dur, timeLeft: dur, score: 0, correct: 0, asked: 0, best: prev.best, question: null, currentHeights: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], answered: false, feedback: null, mistakes: [], choice: null, newBest: false, rng: LabChallenge.rng(s), seed: s };
+  const c = spatialState.challenge; c.question = LabChallenge.nextQuestion(c.rng, 0);
+  spatialState.message = '挑战开始：' + dur + ' 秒。先在“视图判断”选正确视图，再在“按三视图搭一搭”搭出任意有效模型。答错会按真实投影指出差异。';
+  spChalEnd = Date.now() + dur * 1000; spChalTimer = setInterval(labChallengeTick, 200); spatialRender();
+}
+function labChallengeTick() {
+  const c = spatialState.challenge; if (!c || c.phase !== 'running') { labChallengeStopTimer(); return; }
+  c.timeLeft = Math.max(0, (spChalEnd - Date.now()) / 1000); labChallengePaintTimer(); if (c.timeLeft <= 0) labChallengeFinish();
+}
+function labChallengePaintTimer() {
+  const c = spatialState.challenge; if (!c) return; const el = $('chalTimer'), bar = $('chalTimeBar');
+  if (el) { el.textContent = Math.max(0, Math.ceil(c.timeLeft)) + ' 秒'; el.classList.toggle('urgent', c.timeLeft <= 10 && c.phase === 'running'); }
+  if (bar) bar.style.width = Math.max(0, Math.min(100, c.timeLeft / c.duration * 100)) + '%';
+}
+function labChallengeFinish() {
+  const c = spatialState.challenge; if (!c || c.phase !== 'running') return; labChallengeStopTimer(); c.phase = 'finished'; c.timeLeft = Math.max(0, c.timeLeft || Math.max(0, (spChalEnd - Date.now()) / 1000));
+  const accuracy = c.asked ? Math.round(c.correct / c.asked * 100) : 0;
+  if (c.score > (c.best.score || 0)) { c.best = { score: c.score, correct: c.correct, asked: c.asked, at: new Date().toISOString().slice(0, 10) }; spChalSaveBest(c.best); c.newBest = c.score > 0; }
+  spatialState.message = '挑战结束：得分 ' + c.score + '，完成 ' + c.correct + ' / ' + c.asked + ' 题，正确率 ' + accuracy + '%。下方“错因回顾”列出答错时的真实视图差异。'; spatialRender();
+}
+function labChallengeRecord(ok, messages, extra) {
+  const c = spatialState.challenge, q = c.question;
+  if (ok) { c.answered = true; c.asked++; c.score += q.points; c.correct++; c.feedback = { ok: true, messages: [], title: '回答正确，+' + q.points + ' 分' }; spatialState.message = c.feedback.title + '。' + (q.type === 'build' ? '只要三组视图全部满足，就是有效模型，不要求与出题模型相同。' : '该视图由模型实际投影逐格计算。'); }
+  else {
+    if (c.question.type === 'projection') c.answered = true;
+    c.feedback = { ok: false, messages, title: c.question.type === 'projection' ? '视图不一致，共 ' + messages.length + ' 处差异' : '还不满足三视图，共 ' + messages.length + ' 处差异', canRetry: c.question.type === 'build' };
+    if (c.mistakes.length < 12) c.mistakes.push({ title: q.title, prompt: q.prompt, type: q.type, messages: messages.slice(0, 10), extra: extra || {} });
+    spatialState.message = (q.type === 'build' ? '已保留你的搭建，可按差异继续修改；倒计时不会停。' : '这题已记录，下一题会出现另一种题型。');
+  }
+  spatialRender();
+}
+function labChallengeAnswer(index) {
+  const c = spatialState.challenge; if (!c || c.phase !== 'running' || c.answered || c.feedback) return; const q = c.question; if (!q || q.type !== 'projection') return; if (!Number.isInteger(index) || index < 0 || index >= q.options.length) return;
+  c.choice = index; const ok = index === q.answer, messages = ok ? [] : LabChallenge.diffGridMessages(q.options[index], q.correctGrid, q.view);
+  if (!ok) c.asked++;
+  labChallengeRecord(ok, messages, { view: q.view, chosenGrid: q.options[index], correctGrid: q.correctGrid });
+}
+function labChallengeCycle(x, y) {
+  const c = spatialState.challenge; if (!c || c.phase !== 'running' || c.answered || !c.question || c.question.type !== 'build') return;
+  c.currentHeights[y][x] = LabChallenge.cycleHeight(c.currentHeights[y][x]); c.feedback = null; spatialState.message = '已把第 ' + (y + 1) + ' 排、第 ' + (x + 1) + ' 列的叠放高度改为 ' + c.currentHeights[y][x] + ' 块。提交后由真实投影检查。'; spatialRender();
+}
+function labChallengeClearGrid() { const c = spatialState.challenge; if (!c || c.phase !== 'running' || c.answered) return; c.currentHeights = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; c.feedback = null; spatialRender(); }
+function labChallengeSubmit() {
+  const c = spatialState.challenge; if (!c || c.phase !== 'running' || c.answered || !c.question || c.question.type !== 'build') return;
+  const cells = LabCore.fromHeights(c.currentHeights), diffs = LabCore.compareConstraints(cells, c.question.constraints);
+  if (diffs.length) labChallengeRecord(false, diffs.map(d => d.message), { chosenHeights: c.currentHeights.map(r => r.slice()) });
+  else labChallengeRecord(true, [], { chosenHeights: c.currentHeights.map(r => r.slice()) });
+}
+function labChallengeNext() {
+  const c = spatialState.challenge; if (!c || c.phase !== 'running' || !c.answered) return; c.question = LabChallenge.nextQuestion(c.rng, c.asked); c.currentHeights = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; c.answered = false; c.feedback = null; c.choice = null; spatialState.message = '第 ' + (c.asked + 1) + ' 题：' + c.question.title + '。' + c.question.prompt; spatialRender();
+}
+function labChallengeSkip() { const c = spatialState.challenge; if (!c || c.phase !== 'running' || c.answered) return; c.asked++; c.question = LabChallenge.nextQuestion(c.rng, c.asked); c.currentHeights = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; c.feedback = null; c.choice = null; spatialState.message = '已跳过两题中的一道，继续下一题。'; spatialRender(); }
+function labChallengeStopForLeave() { const c = spatialState.challenge; if (c && c.phase === 'running') { labChallengeStopTimer(); c.phase = 'idle'; c.timeLeft = 0; c.feedback = null; spatialState.message = '已退出限时挑战，本局未计入最佳成绩。'; } else labChallengeStopTimer(); }
+function labLeave() { spNetStop(); labChallengeStopForLeave(); }
+function spChalGrid(grid, cls) { return '<div class="chal-grid ' + (cls || '') + '" style="--cols:' + grid[0].length + '">' + grid.map(row => row.map(v => '<i class="' + (v ? 'on' : '') + '"></i>').join('')).join('') + '</div>'; }
+function spChalQuestionHtml(c) {
+  const q = c.question;
+  if (q.type === 'projection') {
+    const opts = q.options.map((g, i) => { let cls = ''; if (c.answered || c.feedback) { if (i === q.answer) cls = ' right'; else if (i === c.choice) cls = ' wrong'; } return '<button type="button" class="chal-option' + cls + '" onclick="labChallengeAnswer(' + i + ')" ' + (c.answered ? 'disabled' : '') + '><b>' + 'ABCD'[i] + '</b>' + spChalGrid(g, 'proj') + '</button>'; }).join('');
+    return '<div class="chal-qhead"><span class="sp-kicker">视图判断</span><h2>' + q.prompt + '</h2></div><div class="chal-proj"><div class="chal-model">' + spatialSVG(q.cells, { interactive: false, size: 3, width: 300, height: 248, scale: 35, grid: false, view: { yaw: -Math.PI / 4, pitch: Math.atan(1 / Math.sqrt(2)), zoom: 1, panX: 0, panY: 0 } }) + '<small>观察方向：斜上方（各视图按正投影）</small></div><div class="chal-options"><div class="chal-optlabel">选择从指定方向看到的视图（每个选项 3×3 方格）</div><div class="chal-optgrid">' + opts + '</div></div></div>';
+  }
+  const geoViews = ['front', 'top', 'right'].map(v => '<div class="chal-viewcard"><strong>' + LabCore.VIEWS[v].label + '</strong><small>' + (v === 'front' ? '从正面看' : v === 'top' ? '从上面看' : '从右面看') + '</small>' + spChalGrid(LabCore.projection(q.cells, v, { nx: 3, ny: 3, nz: 3 }).grid, 'target') + '</div>').join('');
+  let editorRows = '';
+  for (let y = 2; y >= 0; y--) for (let x = 0; x < 3; x++) { const h = c.currentHeights[y][x]; editorRows += '<button type="button" class="chal-height' + (h ? ' on' : '') + '" onclick="labChallengeCycle(' + x + ',' + y + ')" aria-label="第' + (y + 1) + '排第' + (x + 1) + '列，高' + h + '，点击加一块，3 后回到 0"><span class="chal-bars">' + [3, 2, 1].map(z => '<i class="' + (h >= z ? 'on' : '') + '"></i>').join('') + '</span><b>' + h + '</b></button>'; }
+  return '<div class="chal-qhead"><span class="sp-kicker">按视图搭建</span><h2>' + q.prompt + '</h2><p>点击右侧格子：叠放高度 0 → 1 → 2 → 3 → 0。俯视图每格表示那一列最多可叠的层数；上排是后方，下排是前方。</p></div><div class="chal-build"><div class="chal-targets">' + geoViews + '</div><div class="chal-editor"><div class="chal-editorhead"><strong>我的搭建</strong><small>地面上每列连续叠放 · 共 ' + LabCore.fromHeights(c.currentHeights).length + ' 块</small></div><div class="chal-heightgrid">' + editorRows + '</div><div class="chal-actions"><button type="button" class="sp-btn primary" onclick="labChallengeSubmit()">提交这个模型</button><button type="button" class="sp-btn" onclick="labChallengeClearGrid()">清空高度</button></div></div></div>';
+}
+function spChalFeedbackHtml(c) {
+  const f = c.feedback; if (!f) return '';
+  let extra = '';
+  if (!f.ok && c.question.type === 'projection') extra = '<div class="chal-answer"><small>正确视图：' + LabCore.VIEWS[c.question.view].label + '</small>' + spChalGrid(c.question.correctGrid, 'target') + '</div>';
+  return '<div class="chal-feedback ' + (f.ok ? 'ok' : 'bad') + '" role="status"><strong>' + spEsc(f.title) + '</strong>' + (f.messages.length ? '<ul>' + f.messages.map(x => '<li>' + spEsc(x) + '</li>').join('') + '</ul>' : '<p>' + (c.question.type === 'build' ? '三组视图全部满足。任何满足约束的模型都有效，即使不是出题时选的形状。' : '选择与实际正投影逐格一致。') + '</p>') + extra + '<div class="chal-after">' + (c.answered ? '<button type="button" class="sp-btn primary" onclick="labChallengeNext()">' + (f.ok ? '下一题 →' : '已记录，下一题 →') + '</button>' : '<span>模型和反馈已保留：继续修改高度后再提交，倒计时不会停；也可用下方“跳过此题”。</span>') + '</div></div>';
+}
+function spChalReviewHtml(c) {
+  if (!c.mistakes.length) return '<p class="sp-small">这一局没有答错记录。可以增加题量或直接结束看看分数。</p>';
+  return c.mistakes.map((m, i) => '<details class="chal-mistake"' + (i === c.mistakes.length - 1 ? ' open' : '') + '><summary><b>' + (i + 1) + '.</b> ' + spEsc(m.title) + ' · ' + m.messages.length + ' 处差异</summary><p class="sp-small">' + spEsc(m.prompt) + '</p><ul>' + m.messages.map(x => '<li>' + spEsc(x) + '</li>').join('') + '</ul></details>').join('');
+}
+function spChallengeHtml() {
+  labChallengeEnsure(); const c = spatialState.challenge, best = c.best || { score: 0, correct: 0, asked: 0 };
+  const head = '<div class="sp-chal-top"><div><span class="sp-kicker">限时 · 判读 · 纠错</span><h2>六十秒挑战：看视图、搭立体</h2><p>每局交替出现“视图判断”和“按三视图搭一搭”。题目由随机体素模型真实生成；答错后按真实模型差异定位到列或格，并保留错因回顾。</p></div><div class="chal-best"><small>本地最佳</small><b>' + (best.score ? best.score + ' 分' : '尚无记录') + '</b><span>' + (best.score ? '完成 ' + best.correct + ' / ' + best.asked + ' 题' : '完成一局后保存') + '</span></div></div>';
+  if (c.phase === 'idle') return '<div class="sp-chal">' + head + '<div class="sp-panel chal-start"><h3>准备好开始了吗？</h3><ul><li>限时 60 秒，题目交替出现；答对一题 +10 分。</li><li><b>视图判断：</b>选错后会指出具体行列应为实格还是空格，并展示正确视图。</li><li><b>按视图搭建：</b>点击高度格叠方块，最多 4 层（0–3）；提交后马上用真实三视图检查，不满足可以继续改。</li><li>只要满足三张视图，任何模型都算有效；系统不会拿某个预设形状误判你。</li><li>最佳成绩只保存于本机浏览器，不上传。</li></ul><button type="button" class="sp-btn primary chal-startbtn" onclick="labChallengeStart()">▶ 开始 60 秒挑战</button></div></div>';
+  if (c.phase === 'running') return '<div class="sp-chal">' + head + '<div class="chal-hud"><div class="chal-timerbox"><b id="chalTimer">' + Math.max(0, Math.ceil(c.timeLeft)) + ' 秒</b><div class="chal-timebar"><i id="chalTimeBar" style="width:' + Math.max(0, Math.min(100, c.timeLeft / c.duration * 100)) + '%"></i></div></div><div class="chal-scorebox"><span>得分 <b>' + c.score + '</b></span><span>正确 <b>' + c.correct + '</b> / 已答 ' + c.asked + '</span><span>当前 ' + (c.question.type === 'projection' ? '视图判断' : '按视图搭建') + '</span></div><button type="button" class="sp-btn" onclick="labChallengeFinish()">提前结束</button></div><div class="sp-panel chal-q">' + spChalQuestionHtml(c) + spChalFeedbackHtml(c) + '<div class="chal-qfoot"><small>题目种子 ' + c.seed + ' · 视图由真实体素投影生成</small>' + (c.answered ? '' : '<button type="button" class="sp-btn chal-skip" onclick="labChallengeSkip()">跳过此题 →</button>') + '</div></div></div>';
+  const acc = c.asked ? Math.round(c.correct / c.asked * 100) : 0;
+  return '<div class="sp-chal">' + head + '<div class="sp-panel chal-result"><span class="sp-kicker">本局结束</span><h2>' + c.score + ' 分' + (c.newBest ? ' · 新纪录' : '') + '</h2><div class="chal-stats"><span><b>' + c.correct + '</b>答对</span><span><b>' + c.asked + '</b>已答</span><span><b>' + acc + '%</b>正确率</span><span><b>' + c.mistakes.length + '</b>错因记录</span></div><div class="chal-result-actions"><button type="button" class="sp-btn primary" onclick="labChallengeStart()">再来一局</button><button type="button" class="sp-btn" onclick="labTab(\'build\')">去自由探索</button></div></div><div class="sp-panel chal-review"><h3>错因回顾 <small>点开看每处真实视图差异</small></h3>' + spChalReviewHtml(c) + '</div></div>';
+}
+
 function spatialPageHtml() {
   const g = spGrade();
   const grades = Object.entries(SPATIAL_GRADES).map(([id, x]) => '<button type="button" class="' + (id === spatialState.grade ? 'on' : '') + '" onclick="labGrade(\'' + id + '\')">' + x.label + '</button>').join('');
-  const tabs = [['build', g.buildTab], ['reverse', g.reverseTab], ['net', '展开与折叠'], ['section', '截面探索']].map(([id, label]) => '<button type="button" role="tab" aria-selected="' + (spatialState.tab === id) + '" class="' + (spatialState.tab === id ? 'on' : '') + '" onclick="labTab(\'' + id + '\')">' + label + '</button>').join('');
+  const tabs = [['build', g.buildTab], ['reverse', g.reverseTab], ['net', '展开与折叠'], ['section', '截面探索'], ['challenge', '限时挑战']].map(([id, label]) => '<button type="button" role="tab" aria-selected="' + (spatialState.tab === id) + '" class="' + (spatialState.tab === id ? 'on' : '') + '" onclick="labTab(\'' + id + '\')">' + label + '</button>').join('');
   return '<div class="sp-hero"><div><div class="sp-kicker">' + g.tag + '</div><h1>' + g.title + '</h1><p>' + g.intro + '</p></div><div class="sp-grades" aria-label="学段入口"><small>我的学段</small>' + grades + '</div></div>' +
     '<div class="sp-tabs" role="tablist">' + tabs + '<span class="sp-tabs-note">3D → 2D · 2D → 3D · 多种答案都有效</span></div>' +
-    (spatialState.tab === 'reverse' ? spReverseHtml() : spatialState.tab === 'net' ? spNetHtml() : spatialState.tab === 'section' ? spSecHtml() : spBuilderHtml()) +
+    (spatialState.tab === 'reverse' ? spReverseHtml() : spatialState.tab === 'net' ? spNetHtml() : spatialState.tab === 'section' ? spSecHtml() : spatialState.tab === 'challenge' ? spChallengeHtml() : spBuilderHtml()) +
     '<div id="labStatus" class="sp-status" role="status">' + spEsc(spatialState.message) + '</div>';
 }
 function spatialRender() {
@@ -529,7 +627,7 @@ function spatialRender() {
   else if (spatialState.tab === 'section') labSectionBind();
 }
 function labGrade(id) { if (!SPATIAL_GRADES[id]) return; spatialState.grade = id; spSavePrefs(); spatialRender(); }
-function labTab(tab) { if (!['build', 'reverse', 'net', 'section'].includes(tab)) return; if (spatialState.tab === 'net' && tab !== 'net') spNetStop(); if (tab === 'section') labSectionEnsure(); spatialState.tab = tab; spatialRender(); }
+function labTab(tab) { if (!['build', 'reverse', 'net', 'section', 'challenge'].includes(tab)) return; if (spatialState.tab === 'challenge' && tab !== 'challenge') labChallengeStopForLeave(); if (spatialState.tab === 'net' && tab !== 'net') spNetStop(); if (tab === 'section') labSectionEnsure(); if (tab === 'challenge') labChallengeEnsure(); spatialState.tab = tab; spatialRender(); }
 function labView() {
   mode = 7;
   if (!spatialState.ready) {

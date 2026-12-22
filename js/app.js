@@ -14,7 +14,7 @@ function closeBox(){$('modal').close()}
 const keepUnits=s=>s.replace(/(\d)\s+(?=[A-Za-zμ°])/g,'$1\u00a0');
 function nav(){ $('nav').innerHTML=['专项练习','模拟测验','错题本','收藏夹','知识速查','作图工坊','AI 助教','空间实验室'].map((x,i)=>'<button class="'+(mode===i?'sel':'')+'" onclick="go('+i+')">'+ic(['book','clock','list','star','grid','cube','ai','lab'][i])+x+'</button>').join('');$('data').innerHTML=ic('save')+'学习记录'}
 function busy(){return mode===1&&stamp&&!review}
-function go(m){if(busy()&&!confirm('当前测验还没交卷，确定退出并放弃本次作答吗？'))return;clearInterval(timer);stamp=0;review=false;mode=m;nav();if(!m)return practice(cat,db.last);if(m===1)return setup();if(m===4)return notes();if(m===5)return workshop();if(m===6)return aiView();if(m===7)return labView();collection()}
+function go(m){if(busy()&&!confirm('当前测验还没交卷，确定退出并放弃本次作答吗？'))return;clearInterval(timer);stamp=0;review=false;if(mode===7&&m!==7&&typeof labLeave==='function')labLeave();mode=m;nav();if(!m)return practice(cat,db.last);if(m===1)return setup();if(m===4)return notes();if(m===5)return workshop();if(m===6)return aiView();if(m===7)return labView();collection()}
 
 // 打开题目。考试时恢复当次选项顺序、已选答案及绘图状态。
 function openQ(i){
