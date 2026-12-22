@@ -326,6 +326,17 @@
 .chal-mistake summary b{color:#b15e27}
 .chal-mistake ul{margin:3px 0 0;padding-left:19px;font-size:11.5px;line-height:1.8;color:#755033}
 .chal-mistake p{margin:3px 0!important}
+.sp-workspacebar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:-5px 0 13px;padding:7px 10px;border:1px dashed #cbdcd7;border-radius:9px;background:#fafcfb;font-size:11px;color:#6b8588}
+.sp-workspacebar b{color:#2e6062}
+.sp-saved{color:#819698}
+.sp-wsaveractions{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.sp-wsaveractions .sp-btn{padding:4px 8px;font-size:10.5px}
+.chal-history table{width:100%;border-collapse:collapse;font-size:11.5px;margin:2px 0 10px;color:#456b6e}
+.chal-history th{font-size:10px;text-align:left;color:#819697;font-weight:600;padding:4px 7px;border-bottom:1px solid #dbe9e4}
+.chal-history td{padding:5px 7px;border-bottom:1px solid #edf3f1}
+.chal-history td b{color:#0c7165;font-size:13px}
+.chal-history .sp-btn{padding:5px 9px;font-size:11px}
+.chal-historywrap{max-height:222px;overflow:auto}
 @media(max-width:1080px){
   .sp-hero h1{font-size:29px}
   .sp-builder{grid-template-columns:226px minmax(0,1fr);grid-template-areas:"controls stage" "views views"}
@@ -381,6 +392,8 @@
   .chal-model .sp-svg{max-height:230px}
   .chal-scorebox{gap:7px;font-size:10.5px}
   .chal-result h2{font-size:32px}
+  .sp-workspacebar{align-items:flex-start}
+  .sp-wsaveractions{margin-left:0;width:100%}
 }
 @media(max-width:420px){
   .sp-candidates{grid-template-columns:1fr}

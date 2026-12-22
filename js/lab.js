@@ -3,6 +3,8 @@
  * 模型和约束都保存在 spatialState；渲染只读取模型/约束，不反向篡改几何。
  */
 const SPATIAL_PREF_KEY = 'triview.spatial.prefs.v1';
+const SPATIAL_WORKSPACE_KEY = 'triview.spatial.workspace.v1';
+const SPATIAL_CHAL_HISTORY_KEY = 'triview.spatial.challenge.history.v1';
 const SPATIAL_SIZE = 4;
 const SPATIAL_GRADES = {
   primary: {
@@ -56,6 +58,60 @@ function spGrade() { return SPATIAL_GRADES[spatialState.grade] || SPATIAL_GRADES
 function spSavePrefs() { try { localStorage.setItem(SPATIAL_PREF_KEY, JSON.stringify({ grade: spatialState.grade })); } catch { /* 仅本次会话 */ } }
 function spRestorePrefs() {
   try { const raw = JSON.parse(localStorage.getItem(SPATIAL_PREF_KEY) || 'null'); if (raw && SPATIAL_GRADES[raw.grade]) spatialState.grade = raw.grade; } catch { /* ignore */ }
+}
+function spNowStamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()); }
+function spDownloadText(filename, text, mime) {
+  const blob = new Blob([text], { type: mime || 'application/json;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = filename; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }, 1500);
+}
+function spSnapshot() {
+  const st = spatialState;
+  return {
+    version: 1, app: 'TriView 空间实验室', savedAt: new Date().toISOString(), grade: st.grade, tab: st.tab,
+    cells: LabCore.clone(st.cells), selected: st.selected ? { ...st.selected } : null, tool: st.tool,
+    view: { yaw: st.view.yaw, pitch: st.view.pitch, zoom: st.view.zoom, panX: st.view.panX, panY: st.view.panY },
+    checkConstraints: !!st.checkConstraints,
+    reverse: st.reverse ? { front: st.reverse.front.slice(), right: st.reverse.right.slice(), top: st.reverse.top.map(r => r.slice()), page: st.reverse.page, exact: st.reverse.exact } : null,
+    net: st.net ? { kind: st.net.kind, variant: st.net.variant, unfold: st.net.unfold, speed: st.net.speed, selected: st.net.selected } : null,
+    section: st.section ? { kind: st.section.kind, azimuth: st.section.azimuth, elevation: st.section.elevation, offset: st.section.offset, mode: st.section.mode, view: { ...st.section.view } } : null
+  };
+}
+function labSaveWorkspace() {
+  const snap = spSnapshot();
+  try { localStorage.setItem(SPATIAL_WORKSPACE_KEY, JSON.stringify(snap)); } catch { spToast('浏览器不允许写入本地存储，可改用“导出 JSON”。'); return; }
+  spatialState.message = '实验进度已保存到当前浏览器（' + new Date(snap.savedAt).toLocaleTimeString('zh-CN', { hour12: false }) + '）：模型、反推约束、展开方案/进度、截面参数、学段与当前页签。'; spatialRender();
+}
+function spReadSavedWorkspace() { try { const raw = JSON.parse(localStorage.getItem(SPATIAL_WORKSPACE_KEY) || 'null'); return raw && raw.version === 1 ? raw : null; } catch { return null; } }
+function labExportWorkspace() {
+  const raw = spReadSavedWorkspace() || spSnapshot();
+  spDownloadText('TriView_空间实验_' + spNowStamp() + '.json', JSON.stringify(raw, null, 2));
+  spatialState.message = '已导出实验 JSON（模型/约束/展开/截面设置），仅在你的浏览器生成并下载；不包含挑战答案或个人身份信息。'; spatialRender();
+}
+function labRestoreWorkspace() {
+  const raw = spReadSavedWorkspace(); if (!raw) { spToast('还没有保存过实验，请先点“保存实验”。'); return; }
+  const finite = (v, fallback) => Number.isFinite(+v) ? +v : fallback, clamp = LabCore.clamp;
+  const cells = LabCore.normalize(Array.isArray(raw.cells) ? raw.cells : [], [SPATIAL_SIZE, SPATIAL_SIZE, SPATIAL_SIZE]);
+  if (!cells.length) { spToast('保存的实验数据不完整，无法恢复。'); return; }
+  labChallengeStopTimer(); spNetStop();
+  const acceptedTabs = ['build', 'reverse', 'net', 'section', 'challenge'];
+  if (SPATIAL_GRADES[raw.grade]) spatialState.grade = raw.grade;
+  spatialState.cells = cells; spatialState.history = []; spatialState.future = [];
+  spatialState.selected = raw.selected && cells.some(c => c.x === raw.selected.x && c.y === raw.selected.y && c.z === raw.selected.z) ? { x: raw.selected.x, y: raw.selected.y, z: raw.selected.z } : null;
+  spatialState.tool = SPATIAL_TOOL_INFO[raw.tool] ? raw.tool : 'select'; spatialState.panMode = false;
+  if (raw.view) spatialState.view = { yaw: finite(raw.view.yaw, -Math.PI / 4), pitch: clamp(finite(raw.view.pitch, .48), -1.55, 1.55), zoom: clamp(finite(raw.view.zoom, 1), .62, 2.3), panX: clamp(finite(raw.view.panX, 0), -400, 400), panY: clamp(finite(raw.view.panY, 0), -400, 400) };
+  spatialState.viewName = '恢复的视角'; spatialState.checkConstraints = !!raw.checkConstraints;
+  if (raw.reverse && Array.isArray(raw.reverse.front) && raw.reverse.front.length === 3) {
+    const vals = a => Array.isArray(a) && a.length === 3 && a.every(v => Number.isInteger(v) && v >= 0 && v <= 3);
+    if (vals(raw.reverse.front) && vals(raw.reverse.right) && Array.isArray(raw.reverse.top) && raw.reverse.top.length === 3 && raw.reverse.top.every(r => Array.isArray(r) && r.length === 3 && r.every(v => v === 0 || v === 1))) {
+      spReverseInit(); const r = spatialState.reverse; r.front = raw.reverse.front.slice(); r.right = raw.reverse.right.slice(); r.top = raw.reverse.top.map(row => row.slice());
+      const ex = Math.trunc(Number(raw.reverse.exact)); r.exact = ex > 0 && ex <= 27 ? String(ex) : ''; r.page = Math.max(0, Math.trunc(finite(raw.reverse.page, 0))); spReverseCompute();
+    }
+  }
+  if (raw.net && LabNets.SHAPES[raw.net.kind]) { const net = LabNets.get(raw.net.kind, raw.net.variant || 0); spatialState.net = { kind: raw.net.kind, variant: net.variant, net, unfold: clamp(finite(raw.net.unfold, 0), 0, 1), playing: false, dir: 1, speed: [.6, 1, 1.5, 2.2].includes(+raw.net.speed) ? +raw.net.speed : 1, selected: spNetFace(net, raw.net.selected) ? raw.net.selected : net.root }; }
+  if (raw.section && LabNets.SHAPES[raw.section.kind]) { const modes = SPATIAL_SECTION_MODES.map(m => m[0]); spatialState.section = { kind: raw.section.kind, azimuth: ((finite(raw.section.azimuth, 35) % 360) + 360) % 360, elevation: clamp(finite(raw.section.elevation, 45), 0, 90), offset: clamp(finite(raw.section.offset, 50), 4, 96), mode: modes.includes(raw.section.mode) ? raw.section.mode : 'whole', view: { yaw: finite(raw.section.view?.yaw, -Math.PI / 4), pitch: clamp(finite(raw.section.view?.pitch, .56), -.3, 1.45), zoom: clamp(finite(raw.section.view?.zoom, 1), .65, 2.05), panX: 0, panY: 0 } }; }
+  labChallengeEnsure(); const c = spatialState.challenge; labChallengeStopTimer(); c.phase = 'idle'; c.timeLeft = c.duration; c.feedback = null; c.question = null; c.answered = false; c.mistakes = [];
+  spatialState.tab = acceptedTabs.includes(raw.tab) && raw.tab !== 'challenge' ? raw.tab : 'build';
+  spatialState.message = '已从本机恢复实验（保存于 ' + new Date(raw.savedAt || Date.now()).toLocaleString('zh-CN', { hour12: false }) + '）：模型、约束、展开设置与截面参数已还原。撤销历史不回放；正在进行的挑战已停止。'; spatialRender();
 }
 function spClone(cells) { return LabCore.clone(cells); }
 function spSelectedCell() { const s = spatialState.selected; return s ? spatialState.cells.find(c => c.x === s.x && c.y === s.y && c.z === s.z) || null : null; }
@@ -519,14 +575,24 @@ function spSecHtml() {
 const SPATIAL_CHAL_BEST_KEY = 'triview.spatial.challenge.v1';
 function spChalLoadBest() { try { const o = JSON.parse(localStorage.getItem(SPATIAL_CHAL_BEST_KEY) || 'null'); return o && Number.isFinite(+o.score) ? { score: +o.score, correct: +o.correct || 0, asked: +o.asked || 0, at: o.at || '' } : { score: 0, correct: 0, asked: 0, at: '' }; } catch { return { score: 0, correct: 0, asked: 0, at: '' }; } }
 function spChalSaveBest(rec) { try { localStorage.setItem(SPATIAL_CHAL_BEST_KEY, JSON.stringify(rec)); } catch { /* 仅本次会话 */ } }
+function spChalLoadHistory() { try { const a = JSON.parse(localStorage.getItem(SPATIAL_CHAL_HISTORY_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => x && Number.isFinite(+x.score)).slice(-20) : []; } catch { return []; } }
+function spChalPushHistory(c) {
+  const rec = { date: new Date().toISOString().slice(0, 19).replace('T', ' '), score: c.score, correct: c.correct, asked: c.asked, duration: c.duration, seed: c.seed };
+  c.history = spChalLoadHistory().concat([rec]).slice(-20);
+  try { localStorage.setItem(SPATIAL_CHAL_HISTORY_KEY, JSON.stringify(c.history)); } catch { /* 仅本次会话 */ }
+}
+function labExportChallengeHistory() {
+  const c = spatialState.challenge; if (!c) return; const payload = { app: 'TriView 空间实验室', exportedAt: new Date().toISOString(), best: c.best, rounds: c.history || [] };
+  spDownloadText('TriView_挑战记录_' + spNowStamp() + '.json', JSON.stringify(payload, null, 2)); spatialState.message = '已导出本机挑战记录 JSON（最多最近 20 局与最佳成绩），不含过程录像，不会上传。'; spatialRender();
+}
 function labChallengeEnsure() {
-  if (!spatialState.challenge) spatialState.challenge = { phase: 'idle', duration: 60, timeLeft: 60, score: 0, correct: 0, asked: 0, best: spChalLoadBest(), question: null, currentHeights: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], answered: false, feedback: null, mistakes: [], choice: null, newBest: false, rng: null, seed: 0 };
+  if (!spatialState.challenge) spatialState.challenge = { phase: 'idle', duration: 60, timeLeft: 60, score: 0, correct: 0, asked: 0, best: spChalLoadBest(), history: spChalLoadHistory(), question: null, currentHeights: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], answered: false, feedback: null, mistakes: [], choice: null, newBest: false, rng: null, seed: 0 };
 }
 function labChallengeStopTimer() { if (spChalTimer) { clearInterval(spChalTimer); spChalTimer = 0; } }
 function labChallengeStart(duration, seed) {
   labChallengeEnsure(); labChallengeStopTimer(); const prev = spatialState.challenge, dur = Math.max(1, Math.min(300, Number(duration) || 60));
   const s = (seed == null ? ((Date.now() ^ Math.floor(performance.now() * 1000)) >>> 0) || 1 : seed) >>> 0;
-  spatialState.challenge = { phase: 'running', duration: dur, timeLeft: dur, score: 0, correct: 0, asked: 0, best: prev.best, question: null, currentHeights: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], answered: false, feedback: null, mistakes: [], choice: null, newBest: false, rng: LabChallenge.rng(s), seed: s };
+  spatialState.challenge = { phase: 'running', duration: dur, timeLeft: dur, score: 0, correct: 0, asked: 0, best: prev.best, history: prev.history || spChalLoadHistory(), question: null, currentHeights: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], answered: false, feedback: null, mistakes: [], choice: null, newBest: false, rng: LabChallenge.rng(s), seed: s };
   const c = spatialState.challenge; c.question = LabChallenge.nextQuestion(c.rng, 0);
   spatialState.message = '挑战开始：' + dur + ' 秒。先在“视图判断”选正确视图，再在“按三视图搭一搭”搭出任意有效模型。答错会按真实投影指出差异。';
   spChalEnd = Date.now() + dur * 1000; spChalTimer = setInterval(labChallengeTick, 200); spatialRender();
@@ -544,6 +610,7 @@ function labChallengeFinish() {
   const c = spatialState.challenge; if (!c || c.phase !== 'running') return; labChallengeStopTimer(); c.phase = 'finished'; c.timeLeft = Math.max(0, c.timeLeft || Math.max(0, (spChalEnd - Date.now()) / 1000));
   const accuracy = c.asked ? Math.round(c.correct / c.asked * 100) : 0;
   if (c.score > (c.best.score || 0)) { c.best = { score: c.score, correct: c.correct, asked: c.asked, at: new Date().toISOString().slice(0, 10) }; spChalSaveBest(c.best); c.newBest = c.score > 0; }
+  spChalPushHistory(c);
   spatialState.message = '挑战结束：得分 ' + c.score + '，完成 ' + c.correct + ' / ' + c.asked + ' 题，正确率 ' + accuracy + '%。下方“错因回顾”列出答错时的真实视图差异。'; spatialRender();
 }
 function labChallengeRecord(ok, messages, extra) {
@@ -608,15 +675,18 @@ function spChallengeHtml() {
   if (c.phase === 'idle') return '<div class="sp-chal">' + head + '<div class="sp-panel chal-start"><h3>准备好开始了吗？</h3><ul><li>限时 60 秒，题目交替出现；答对一题 +10 分。</li><li><b>视图判断：</b>选错后会指出具体行列应为实格还是空格，并展示正确视图。</li><li><b>按视图搭建：</b>点击高度格叠方块，最多 4 层（0–3）；提交后马上用真实三视图检查，不满足可以继续改。</li><li>只要满足三张视图，任何模型都算有效；系统不会拿某个预设形状误判你。</li><li>最佳成绩只保存于本机浏览器，不上传。</li></ul><button type="button" class="sp-btn primary chal-startbtn" onclick="labChallengeStart()">▶ 开始 60 秒挑战</button></div></div>';
   if (c.phase === 'running') return '<div class="sp-chal">' + head + '<div class="chal-hud"><div class="chal-timerbox"><b id="chalTimer">' + Math.max(0, Math.ceil(c.timeLeft)) + ' 秒</b><div class="chal-timebar"><i id="chalTimeBar" style="width:' + Math.max(0, Math.min(100, c.timeLeft / c.duration * 100)) + '%"></i></div></div><div class="chal-scorebox"><span>得分 <b>' + c.score + '</b></span><span>正确 <b>' + c.correct + '</b> / 已答 ' + c.asked + '</span><span>当前 ' + (c.question.type === 'projection' ? '视图判断' : '按视图搭建') + '</span></div><button type="button" class="sp-btn" onclick="labChallengeFinish()">提前结束</button></div><div class="sp-panel chal-q">' + spChalQuestionHtml(c) + spChalFeedbackHtml(c) + '<div class="chal-qfoot"><small>题目种子 ' + c.seed + ' · 视图由真实体素投影生成</small>' + (c.answered ? '' : '<button type="button" class="sp-btn chal-skip" onclick="labChallengeSkip()">跳过此题 →</button>') + '</div></div></div>';
   const acc = c.asked ? Math.round(c.correct / c.asked * 100) : 0;
-  return '<div class="sp-chal">' + head + '<div class="sp-panel chal-result"><span class="sp-kicker">本局结束</span><h2>' + c.score + ' 分' + (c.newBest ? ' · 新纪录' : '') + '</h2><div class="chal-stats"><span><b>' + c.correct + '</b>答对</span><span><b>' + c.asked + '</b>已答</span><span><b>' + acc + '%</b>正确率</span><span><b>' + c.mistakes.length + '</b>错因记录</span></div><div class="chal-result-actions"><button type="button" class="sp-btn primary" onclick="labChallengeStart()">再来一局</button><button type="button" class="sp-btn" onclick="labTab(\'build\')">去自由探索</button></div></div><div class="sp-panel chal-review"><h3>错因回顾 <small>点开看每处真实视图差异</small></h3>' + spChalReviewHtml(c) + '</div></div>';
+  const hist = (c.history || []).slice().reverse().slice(0, 20).map((h, i) => '<tr><td>' + spEsc(String(h.date || '').replace('T', ' ').slice(5, 16)) + '</td><td><b>' + h.score + '</b></td><td>' + h.correct + ' / ' + h.asked + '</td><td>' + h.duration + ' 秒</td></tr>').join('');
+  return '<div class="sp-chal">' + head + '<div class="sp-panel chal-result"><span class="sp-kicker">本局结束</span><h2>' + c.score + ' 分' + (c.newBest ? ' · 新纪录' : '') + '</h2><div class="chal-stats"><span><b>' + c.correct + '</b>答对</span><span><b>' + c.asked + '</b>已答</span><span><b>' + acc + '%</b>正确率</span><span><b>' + c.mistakes.length + '</b>错因记录</span></div><div class="chal-result-actions"><button type="button" class="sp-btn primary" onclick="labChallengeStart()">再来一局</button><button type="button" class="sp-btn" onclick="labTab(\'build\')">去自由探索</button></div></div><div class="sp-panel chal-review"><h3>错因回顾 <small>点开看每处真实视图差异</small></h3>' + spChalReviewHtml(c) + '</div><div class="sp-panel chal-history"><h3>最近挑战记录 <small>仅本机浏览器 · 最多 20 局</small></h3>' + (hist ? '<div class="chal-historywrap"><table><thead><tr><th>时间</th><th>得分</th><th>答对 / 已答</th><th>时限</th></tr></thead><tbody>' + hist + '</tbody></table></div>' : '<p class="sp-small">还没有历史记录。</p>') + '<button type="button" class="sp-btn" onclick="labExportChallengeHistory()">导出挑战记录 JSON</button></div></div>';
 }
 
 function spatialPageHtml() {
   const g = spGrade();
+  const saved = spReadSavedWorkspace();
   const grades = Object.entries(SPATIAL_GRADES).map(([id, x]) => '<button type="button" class="' + (id === spatialState.grade ? 'on' : '') + '" onclick="labGrade(\'' + id + '\')">' + x.label + '</button>').join('');
   const tabs = [['build', g.buildTab], ['reverse', g.reverseTab], ['net', '展开与折叠'], ['section', '截面探索'], ['challenge', '限时挑战']].map(([id, label]) => '<button type="button" role="tab" aria-selected="' + (spatialState.tab === id) + '" class="' + (spatialState.tab === id ? 'on' : '') + '" onclick="labTab(\'' + id + '\')">' + label + '</button>').join('');
   return '<div class="sp-hero"><div><div class="sp-kicker">' + g.tag + '</div><h1>' + g.title + '</h1><p>' + g.intro + '</p></div><div class="sp-grades" aria-label="学段入口"><small>我的学段</small>' + grades + '</div></div>' +
     '<div class="sp-tabs" role="tablist">' + tabs + '<span class="sp-tabs-note">3D → 2D · 2D → 3D · 多种答案都有效</span></div>' +
+    '<div class="sp-workspacebar"><span><b>实验进度</b> 仅保存到当前浏览器，不上传</span><span class="sp-saved">' + (saved ? '上次保存：' + spEsc(new Date(saved.savedAt).toLocaleString('zh-CN', { hour12: false })) : '还没有手动保存') + '</span><span class="sp-wsaveractions"><button type="button" class="sp-btn" onclick="labSaveWorkspace()">保存实验</button><button type="button" class="sp-btn" onclick="labRestoreWorkspace()">恢复实验</button><button type="button" class="sp-btn" onclick="labExportWorkspace()">导出 JSON</button></span></div>' +
     (spatialState.tab === 'reverse' ? spReverseHtml() : spatialState.tab === 'net' ? spNetHtml() : spatialState.tab === 'section' ? spSecHtml() : spatialState.tab === 'challenge' ? spChallengeHtml() : spBuilderHtml()) +
     '<div id="labStatus" class="sp-status" role="status">' + spEsc(spatialState.message) + '</div>';
 }
