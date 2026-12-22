@@ -47,6 +47,9 @@ assert.equal(run(`(()=>{let h=Array.from({length:20},(_,i)=>({role:i%2?'assistan
 // 多模态：选中资料可全是页面图/插图；请求把图片编码成 OpenAI 兼容的 image_url，系统提示说明随附图片数量。
 assert.equal(run(`(()=>{aiState.docs=[{id:'scan',name:'扫描件.pdf',kind:'pdf',status:'ready',enabled:true,text:'',chars:0,images:[{name:'第 1 页',mime:'image/jpeg',dataUrl:'data:image/jpeg;base64,AAAA'},{name:'第 2 页',mime:'image/jpeg',dataUrl:'data:image/jpeg;base64,BBBB'}]}];let c=aiSelectContext();window.__pics=c.images;return c.docs.length===1&&c.chars===0&&c.images.length===2&&c.docs[0].images===2&&c.text===''})()`), true);
 assert.equal(run(`(()=>{let m=aiBuildMessages('solve','请读图解题','',[],window.__pics);let u=m.at(-1);return Array.isArray(u.content)&&u.content.length===3&&u.content[0].type==='text'&&u.content[1].type==='image_url'&&u.content[1].image_url.url==='data:image/jpeg;base64,AAAA'&&u.content[2].image_url.url==='data:image/jpeg;base64,BBBB'&&m[0].content.includes('附上了 2 张资料原页或插图')&&m[0].content.includes('不要猜测')})()`), true);
+// 空间实验室真实状态：只有明确带入时才进入系统上下文；模型必须按实际投影差异解释，而不是凭移动方向猜测。
+assert.equal(run(`(()=>{let m=aiBuildMessages('explain','解释刚刚的移动','已有资料',[],undefined,'【空间实验室当前真实状态】正视图：整张投影图未变化；俯视图：变化 2 格');return m.length===2&&m[0].role==='system'&&m[0].content.includes('当前真实几何内核读取')&&m[0].content.includes('正视图：整张投影图未变化')&&m[0].content.includes('优先于按移动方向猜测')&&m[0].content.includes('已有资料')})()`), true);
+assert.equal(run(`(()=>{let m=aiBuildMessages('solve','普通问题','',[],undefined);return !m[0].content.includes('空间实验室当前真实几何内核读取')})()`), true);
 // 浏览器端解析库必须完整内嵌在数据文件中，供离线/单文件按需加载。
 const data = fs.readFileSync(path.join(root, 'js/ai-vendor-data.js'), 'utf8');
 for (const key of ['pdf:', 'pdfWorker:', 'jszip:', 'marked:', 'dompurify:', 'katex:', 'autoRender:', 'html2canvas:', 'jspdf:']) assert(data.includes(key), 'missing vendor ' + key);

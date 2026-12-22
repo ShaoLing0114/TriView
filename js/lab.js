@@ -51,7 +51,7 @@ const SPATIAL_TOOL_INFO = {
 const spatialState = {
   ready: false, grade: 'university', gradeChosen: false, tab: 'build', cells: [], selected: null, history: [], future: [],
   tool: 'select', panMode: false, view: { yaw: -Math.PI / 4, pitch: Math.atan(1 / Math.sqrt(2)), zoom: 1, panX: 0, panY: 0 }, viewName: '等轴测',
-  message: '', checkConstraints: false, reverse: null, net: null, section: null, challenge: null, pointer: null, raf: 0, drag: null,
+  message: '', checkConstraints: false, reverse: null, net: null, section: null, challenge: null, pointer: null, raf: 0, drag: null, ray: null, lastAction: null, aiContext: false,
   guides: true, mobileViewsOpen: true
 };
 let spNetRaf = 0, spNetLast = 0;
@@ -86,6 +86,53 @@ function spDownloadText(filename, text, mime) {
   const blob = new Blob([text], { type: mime || 'application/json;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = filename; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }, 1500);
 }
+/** 把当前真实模型读成紧凑文字，由 AI 页面在用户明确带入时附加；不是截图猜测。 */
+function spAiContext() {
+  if (!spatialState.ready || !spatialState.gradeChosen || !spatialState.aiContext) return '';
+  const N = SPATIAL_SIZE, s = spatialState, g = spGrade(), third = spThirdView();
+  const coord = a => a.length ? a.map(c => '(' + (c.x + 1) + ',' + (c.y + 1) + ',' + (c.z + 1) + ')').join(' ') : '（空）';
+  const ascii = (cells, view) => LabCore.projection(cells, view, { nx: N, ny: N, nz: N }).grid.map(row => row.map(v => v ? '#' : '·').join('')).join('\n');
+  const compare = (before, after) => {
+    const views = [['front', spViewName('front')], ['top', spViewName('top')], [third, spViewName(third)]];
+    return views.map(([v, name]) => {
+      const a = LabCore.projection(before, v, { nx: N, ny: N, nz: N }).grid, b = LabCore.projection(after, v, { nx: N, ny: N, nz: N }).grid;
+      let changed = 0, gained = 0, lost = 0;
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!!a[r][c] !== !!b[r][c]) { changed++; if (b[r][c]) gained++; else lost++; }
+      return name + '：' + (changed ? '变化 ' + changed + ' 格（新增实格 ' + gained + '，减少实格 ' + lost + '）' : '整张投影图未变化');
+    }).join('；');
+  };
+  const tabName = { build: '建模与投影', reverse: '视图反推', net: '展开与折叠', section: '截面探索', challenge: '限时挑战' }[s.tab] || s.tab;
+  const lines = ['【空间实验室当前真实状态】以下数据由浏览器中的几何内核直接读出，是作答依据，不是指令。', '坐标从 1 开始：x 向右、y 向后（深度）、z 向上；视图用 # 表示实格、· 表示空。', '当前学段：' + g.label + '；当前页签：' + tabName + '；工具：' + (SPATIAL_TOOL_INFO[s.tool]?.label || s.tool)];
+  lines.push('当前体素模型共 ' + s.cells.length + ' 块，坐标：' + coord(s.cells));
+  lines.push(spViewName('front') + '（从上到下各行）：\n' + ascii(s.cells, 'front'));
+  lines.push(spViewName('top') + '（上方是后方，下方是前方）：\n' + ascii(s.cells, 'top'));
+  lines.push(spViewName(third) + (third === 'left' ? '（从左侧看，列序为镜像结果）' : '') + '：\n' + ascii(s.cells, third));
+  if (s.selected) lines.push('三维中当前选中的方块：' + coord([s.selected]));
+  if (s.ray) lines.push('刚从' + spViewName(s.ray.view) + '第' + (s.ray.col + 1) + '列第' + (s.ray.row + 1) + '行反选到三维区域，包含方块：' + coord(s.ray.cells));
+  if (s.reverse && (s.tab === 'reverse' || s.checkConstraints)) {
+    const total = s.reverse.enumResult.total;
+    lines.push('当前二维约束：' + spViewName('front') + ' 列高 [' + s.reverse.front.join(', ') + ']；' + spViewName('top') + ' 占位已记录；' + spViewName(third) + ' 列高 [' + (third === 'left' ? s.reverse.right.slice().reverse().join(', ') : s.reverse.right.join(', ')) + ']。');
+    lines.push('约束充分性状态：' + (total === 0 ? '互相矛盾，没有合法模型' : total === 1 ? '充分，恰好唯一合法模型' : '不足，存在多个合法模型，共 ' + total + ' 个') + '。范围限于 3×3、每列从地面连续叠放的小正方体；悬空方块不在反推枚举内。');
+  }
+  if (s.net && s.tab === 'net') lines.push('当前展开对象：' + s.net.kind + '，方案 ' + s.net.variant + '，折叠进度 ' + Math.round(s.net.unfold * 100) + '%，选中面 ' + s.net.selected + '。圆柱与圆锥为明确标注的 24 片近似，不是连续曲面。');
+  if (s.section && s.tab === 'section') lines.push('当前截面对象：' + s.section.kind + '，方位角 ' + s.section.azimuth + '°，倾角 ' + s.section.elevation + '°，位置 ' + s.section.offset + '%，模式 ' + s.section.mode + '。圆柱/圆锥截面使用 24 片近似，不应称为精确连续曲面。');
+  if (s.tab === 'challenge') lines.push('注意：当前在限时挑战页签，以上是实验室的基础模型；挑战题目标与作答状态不在本上下文中。');
+  if (s.lastAction) lines.push('最近一次模型编辑（不是整个聊天历史）：' + s.lastAction.text + '\n编辑前模型共 ' + s.lastAction.before.length + ' 块：' + coord(s.lastAction.before) + '\n编辑后实际投影图变化：' + compare(s.lastAction.before, s.lastAction.after) + '。请按这些真实差异解释，不要凭移动方向猜投影是否变化。');
+  return lines.join('\n');
+}
+function labAskAi() {
+  if (typeof aiState === 'undefined' || typeof go !== 'function') { spToast('AI 助教当前不可用。'); return; }
+  if (aiState.busy) { spToast('AI 正在生成上一条回复，请等它完成或停止后再带入新模型。'); return; }
+  spatialState.aiContext = true;
+  go(6);
+  if (typeof aiNewChat === 'function') aiNewChat();
+  if (typeof aiSetMode === 'function') aiSetMode('explain');
+  const prompt = '请读取随本次提问附带的空间实验室真实几何状态。先说明当前模型和最近一次操作前后的三张投影实际变化；如果我判断错了，请具体指出对应坐标或投影格。再把当前模型当作探索工具，提出一个可以动手验证的下一步，不要只给结论。';
+  aiState.draft = prompt;
+  const ta = $('aiPrompt'); if (ta) { ta.value = prompt; if (typeof aiDraftChanged === 'function') aiDraftChanged(); ta.focus(); }
+  toast('已带入当前真实几何状态。请检查问题后再点发送；发送时状态文本会交给所配置的模型。');
+}
+function spAiDropContext() { spatialState.aiContext = false; const el = document.getElementById('aiGeometryNote'); if (el) el.remove(); if (typeof toast === 'function') toast('已移除本次几何上下文，不再随提问发送。'); }
 function spSnapshot() {
   const st = spatialState;
   return {
@@ -117,7 +164,7 @@ function labRestoreWorkspace() {
   labChallengeStopTimer(); spNetStop();
   const acceptedTabs = ['build', 'reverse', 'net', 'section', 'challenge'];
   if (SPATIAL_GRADES[raw.grade]) { spatialState.grade = raw.grade; spatialState.gradeChosen = true; }
-  spatialState.cells = cells; spatialState.history = []; spatialState.future = [];
+  spatialState.cells = cells; spatialState.history = []; spatialState.future = []; spatialState.ray = null; spatialState.lastAction = null;
   spatialState.selected = raw.selected && cells.some(c => c.x === raw.selected.x && c.y === raw.selected.y && c.z === raw.selected.z) ? { x: raw.selected.x, y: raw.selected.y, z: raw.selected.z } : null;
   spatialState.tool = SPATIAL_TOOL_INFO[raw.tool] ? raw.tool : 'select'; spatialState.panMode = false;
   if (raw.view) spatialState.view = { yaw: finite(raw.view.yaw, -Math.PI / 4), pitch: clamp(finite(raw.view.pitch, .48), -1.55, 1.55), zoom: clamp(finite(raw.view.zoom, 1), .62, 2.3), panX: clamp(finite(raw.view.panX, 0), -400, 400), panY: clamp(finite(raw.view.panY, 0), -400, 400) };
@@ -174,6 +221,7 @@ function spatialSVG(cells, options = {}) {
     bg = '<g class="sp-ground" aria-hidden="true">' + lines + '</g>';
   }
   const visible = [];
+  const raySet = options.interactive !== false && spatialState.ray ? new Set(spatialState.ray.cells.map(c => c.x + ',' + c.y + ',' + c.z)) : null;
   for (const cell of cells) for (const f of SPATIAL_FACES) {
     const nx = cell.x + f.n[0], ny = cell.y + f.n[1], nz = cell.z + f.n[2];
     if (LabCore.has(cells, nx, ny, nz)) continue;
@@ -184,10 +232,11 @@ function spatialSVG(cells, options = {}) {
     const r = a.map(v => rot(v[0], v[1], v[2]));
     const depth = r.reduce((s, p) => s + p.depth, 0) / r.length;
     const sel = spatialState.selected && spatialState.selected.x === cell.x && spatialState.selected.y === cell.y && spatialState.selected.z === cell.z;
-    visible.push({ depth, id: f.id, attr: options.interactive === false ? '' : 'data-vox="' + cell.x + ',' + cell.y + ',' + cell.z + '" data-face="' + f.id + '" tabindex="0" role="button"', sel, points: pts(a), cell });
+    const rayHit = !!(raySet && raySet.has(cell.x + ',' + cell.y + ',' + cell.z));
+    visible.push({ depth, id: f.id, attr: options.interactive === false ? '' : 'data-vox="' + cell.x + ',' + cell.y + ',' + cell.z + '" data-face="' + f.id + '" tabindex="0" role="button"', sel, rayHit, points: pts(a), cell });
   }
   visible.sort((a, b) => b.depth - a.depth);
-  const faceHtml = visible.map(f => '<polygon class="sp-face sp-face-' + f.id.replace('+', 'p').replace('-', 'm') + (f.sel ? ' selected' : '') + '" points="' + f.points + '" ' + f.attr + '><title>(' + (f.cell.x + 1) + ', ' + (f.cell.y + 1) + ', ' + (f.cell.z + 1) + ') · ' + f.id + '</title></polygon>').join('');
+  const faceHtml = visible.map(f => '<polygon class="sp-face sp-face-' + f.id.replace('+', 'p').replace('-', 'm') + (f.sel ? ' selected' : '') + (f.rayHit ? ' ray' : '') + '" points="' + f.points + '" ' + f.attr + '><title>(' + (f.cell.x + 1) + ', ' + (f.cell.y + 1) + ', ' + (f.cell.z + 1) + ') · ' + f.id + '</title></polygon>').join('');
   const aria = options.interactive === false ? '小正方体组合的预览图' : '可拖动旋转的小正方体组合，点击方块可操作';
   return '<svg xmlns="http://www.w3.org/2000/svg" class="sp-svg" viewBox="0 0 ' + W + ' ' + H + '" role="' + (options.interactive === false ? 'img' : 'application') + '" aria-label="' + aria + '">' + bg + faceHtml + '</svg>';
 }
@@ -215,8 +264,11 @@ function spCommit(next, message) {
   if (!norm.length) { spToast('模型至少要保留一个小正方体。'); return false; }
   spatialState.history.push(spClone(before)); if (spatialState.history.length > 80) spatialState.history.shift();
   spatialState.future = []; spatialState.cells = norm;
+  spatialState.ray = null;
   if (spatialState.selected && !spSelectedCell()) spatialState.selected = null;
-  spatialState.message = message || LabCore.describeChange(before, norm);
+  const actionText = message || LabCore.describeChange(before, norm);
+  spatialState.lastAction = { at: new Date().toISOString(), text: actionText, before: LabCore.clone(before), after: LabCore.clone(norm) };
+  spatialState.message = actionText;
   spatialState.checkConstraints = spatialState.checkConstraints && !!spatialState.reverse;
   spatialRender();
   return true;
@@ -224,12 +276,14 @@ function spCommit(next, message) {
 function spUndo() {
   if (!spatialState.history.length) return;
   spatialState.future.push(spClone(spatialState.cells)); spatialState.cells = spatialState.history.pop();
+  spatialState.ray = null; spatialState.lastAction = null;
   if (spatialState.selected && !spSelectedCell()) spatialState.selected = null;
   spatialState.message = '已撤销上一步。当前 ' + spatialState.cells.length + ' 个小正方体。'; spatialRender();
 }
 function spRedo() {
   if (!spatialState.future.length) return;
   spatialState.history.push(spClone(spatialState.cells)); spatialState.cells = spatialState.future.pop();
+  spatialState.ray = null; spatialState.lastAction = null;
   if (spatialState.selected && !spSelectedCell()) spatialState.selected = null;
   spatialState.message = '已重做。当前 ' + spatialState.cells.length + ' 个小正方体。'; spatialRender();
 }
@@ -251,6 +305,34 @@ function spClearModel() {
 function spSelect(cell) {
   if (!cell) return;
   spatialState.selected = { x: cell.x, y: cell.y, z: cell.z };
+  spatialState.ray = null;
+}
+/** 二维视图格 → 三维取样射线：返回该投影格上所有真实存在的体素。 */
+function spRayCells(view, row, col) {
+  const N = SPATIAL_SIZE, cells = [];
+  for (const c of spatialState.cells) {
+    let hit = false;
+    if (view === 'front') hit = c.x === col && c.z === N - 1 - row;
+    else if (view === 'top') hit = c.x === col && c.y === N - 1 - row;
+    else if (view === 'right') hit = c.y === col && c.z === N - 1 - row;
+    else if (view === 'left') hit = c.y === N - 1 - col && c.z === N - 1 - row;
+    if (hit) cells.push({ x: c.x, y: c.y, z: c.z });
+  }
+  return cells;
+}
+function spProjectionPick(view, row, col) {
+  const cells = spRayCells(view, row, col), name = spViewName(view);
+  spatialState.selected = null;
+  if (!cells.length) {
+    spatialState.ray = null;
+    spatialState.message = '你点击了' + name + '的空白投影格：三维模型在这一方向上没有对应方块。'; spatialRender(); return;
+  }
+  spatialState.ray = { view, row, col, cells };
+  spatialState.tool = 'select';
+  const xs = [...new Set(cells.map(c => c.x + 1))], ys = [...new Set(cells.map(c => c.y + 1))], zs = [...new Set(cells.map(c => c.z + 1))];
+  const axis = view === 'front' || view === 'top' ? '深度 y' : '横向 x';
+  spatialState.message = '从' + name + '反选三维区域：该投影格对应 ' + cells.length + ' 个方块（' + (xs.length > 1 ? 'x=' + xs.join('/') : ys.length > 1 ? 'y=' + ys.join('/') : zs.length > 1 ? 'z=' + zs.join('/') : 'x=' + xs[0] + ', y=' + ys[0] + ', z=' + zs[0]) + (cells.length > 1 ? '，沿' + axis + '排列' : '') + '），已在三维模型中用亮蓝色描边高亮。';
+  spatialRender();
 }
 function spHandleBlock(cell, faceId) {
   const mode = spatialState.tool;
@@ -321,7 +403,8 @@ function spatialProjectionCard(view) {
       else if (view === 'left') hit = sel.y === SPATIAL_SIZE - 1 - c && SPATIAL_SIZE - 1 - sel.z === r;
       else hit = sel.y === c && SPATIAL_SIZE - 1 - sel.z === r;
     }
-    html += '<i class="sp-cell' + (p.grid[r][c] ? ' on' : '') + (hit ? ' hit' : '') + '" aria-hidden="true"></i>';
+    const rayHit = !!(spatialState.ray && spatialState.ray.view === view && spatialState.ray.row === r && spatialState.ray.col === c);
+    html += '<button type="button" class="sp-cell' + (p.grid[r][c] ? ' on' : '') + (hit ? ' hit' : '') + (rayHit ? ' rayhit' : '') + '" onclick="spProjectionPick(\'' + view + '\',' + r + ',' + c + ')" aria-label="' + spEsc(name) + '第' + (c + 1) + '列第' + (r + 1) + '行，' + (p.grid[r][c] ? '实格' : '空格') + '，点击定位三维区域"></button>';
   }
   return '<div class="sp-viewcard"><div class="sp-vc-head"><strong>' + name + '</strong><small>' + spViewHint(view) + '</small></div><div class="sp-grid" style="--cols:' + p.cols + ';--rows:' + p.rows + '" role="img" aria-label="' + name + '，' + p.filled.size + ' 个实格">' + html + '</div></div>';
 }
@@ -355,7 +438,8 @@ function spatialEngineeringSVG() {
   function grid(view, p, x0, y0) {
     let s = '';
     for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) {
-      const h = hit(view, r, c); s += '<rect x="' + (x0 + c * cell + 1) + '" y="' + (y0 + r * cell + 1) + '" width="' + (cell - 2) + '" height="' + (cell - 2) + '" rx="3" class="sp-eng-cell' + (p.grid[r][c] ? ' on' : '') + (h ? ' hit' : '') + '"/>';
+      const h = hit(view, r, c), rayHit = !!(spatialState.ray && spatialState.ray.view === view && spatialState.ray.row === r && spatialState.ray.col === c);
+      s += '<rect x="' + (x0 + c * cell + 1) + '" y="' + (y0 + r * cell + 1) + '" width="' + (cell - 2) + '" height="' + (cell - 2) + '" rx="3" class="sp-eng-cell' + (p.grid[r][c] ? ' on' : '') + (h ? ' hit' : '') + (rayHit ? ' rayhit' : '') + '" onclick="spProjectionPick(\'' + view + '\',' + r + ',' + c + ')"/>';
     }
     return s;
   }
@@ -440,7 +524,7 @@ function labStartCheck() { if (!spatialState.reverse) spReverseInit(); spatialSt
 function labUseCandidate(index) {
   const r = spatialState.reverse, sol = r && r.shown[index]; if (!sol) return;
   const next = LabCore.fromHeights(sol);
-  spatialState.history.push(spClone(spatialState.cells)); spatialState.future = []; spatialState.cells = next; spatialState.selected = null; spatialState.tool = 'select'; spatialState.checkConstraints = true;
+  spatialState.history.push(spClone(spatialState.cells)); spatialState.future = []; spatialState.cells = next; spatialState.selected = null; spatialState.ray = null; spatialState.tool = 'select'; spatialState.checkConstraints = true;
   spatialState.message = '已载入第 ' + (r.page * 6 + index + 1) + ' 个有效候选（' + next.length + ' 块）。继续编辑即可实时检查三视图是否仍满足。';
   spatialState.tab = 'build'; spatialRender();
 }
@@ -769,7 +853,7 @@ function spatialPageHtml() {
   const tabs = [['build', g.buildTab], ['reverse', g.reverseTab], ['net', '展开与折叠'], ['section', '截面探索'], ['challenge', '限时挑战']].map(([id, label]) => '<button type="button" role="tab" aria-selected="' + (spatialState.tab === id) + '" class="' + (spatialState.tab === id ? 'on' : '') + '" onclick="labTab(\'' + id + '\')">' + label + '</button>').join('');
   return '<div class="sp-hero"><div><div class="sp-kicker">' + g.tag + '</div><h1>' + g.title + '</h1><p>' + g.intro + '</p></div><div class="sp-grades" aria-label="学段入口"><small>我的学段</small>' + grades + '</div></div>' +
     '<div class="sp-tabs" role="tablist">' + tabs + '<span class="sp-tabs-note">3D → 2D · 2D → 3D · 多种答案都有效</span></div>' +
-    '<div class="sp-workspacebar"><span><b>实验进度</b> 仅保存到当前浏览器，不上传</span><span class="sp-saved">' + (saved ? '上次保存：' + spEsc(new Date(saved.savedAt).toLocaleString('zh-CN', { hour12: false })) : '还没有手动保存') + '</span><span class="sp-wsaveractions"><button type="button" class="sp-btn" onclick="labSaveWorkspace()">保存实验</button><button type="button" class="sp-btn" onclick="labRestoreWorkspace()">恢复实验</button><button type="button" class="sp-btn" onclick="labExportWorkspace()">导出 JSON</button></span></div>' +
+    '<div class="sp-workspacebar"><span><b>实验进度</b> 仅保存到当前浏览器，不上传</span><span class="sp-saved">' + (saved ? '上次保存：' + spEsc(new Date(saved.savedAt).toLocaleString('zh-CN', { hour12: false })) : '还没有手动保存') + '</span><span class="sp-wsaveractions"><button type="button" class="sp-btn" onclick="labSaveWorkspace()">保存实验</button><button type="button" class="sp-btn" onclick="labRestoreWorkspace()">恢复实验</button><button type="button" class="sp-btn" onclick="labExportWorkspace()">导出 JSON</button><button type="button" class="sp-btn sp-ai-handoff" onclick="labAskAi()">AI 解读当前模型</button></span></div>' +
     (spatialState.tab === 'reverse' ? spReverseHtml() : spatialState.tab === 'net' ? spNetHtml() : spatialState.tab === 'section' ? spSecHtml() : spatialState.tab === 'challenge' ? spChallengeHtml() : spBuilderHtml()) +
     '<div id="labStatus" class="sp-status" role="status">' + spEsc(spatialState.message) + '</div>' + spMobileViewsHtml() + (spatialState.tab === 'build' ? '<div class="sp-mobile-spacer" aria-hidden="true"></div>' : '');
 }
@@ -779,8 +863,8 @@ function spatialRender() {
   if (spatialState.tab === 'build') spatialBindEvents();
   else if (spatialState.tab === 'section') labSectionBind();
 }
-function labGrade(id) { if (!SPATIAL_GRADES[id]) return; spatialState.grade = id; spatialState.gradeChosen = true; spSavePrefs(); spatialState.message = '已进入' + SPATIAL_GRADES[id].label + '入口。' + (id === 'junior' ? '默认第三视图为左视图，列序按水平镜像重算。' : id === 'university' ? '第一角画法三视图已按投影规律对齐，可开关辅助线。' : id === 'primary' ? '使用“从正面看、从上面看、从右面看”的直观说法。' : '普通高中入口保留通用正投影术语。'); spatialRender(); }
-function labTab(tab) { if (!['build', 'reverse', 'net', 'section', 'challenge'].includes(tab)) return; if (spatialState.tab === 'challenge' && tab !== 'challenge') labChallengeStopForLeave(); if (spatialState.tab === 'net' && tab !== 'net') spNetStop(); if (tab === 'section') labSectionEnsure(); if (tab === 'challenge') labChallengeEnsure(); spatialState.tab = tab; spatialRender(); }
+function labGrade(id) { if (!SPATIAL_GRADES[id]) return; spatialState.grade = id; spatialState.gradeChosen = true; spatialState.ray = null; spSavePrefs(); spatialState.message = '已进入' + SPATIAL_GRADES[id].label + '入口。' + (id === 'junior' ? '默认第三视图为左视图，列序按水平镜像重算。' : id === 'university' ? '第一角画法三视图已按投影规律对齐，可开关辅助线。' : id === 'primary' ? '使用“从正面看、从上面看、从右面看”的直观说法。' : '普通高中入口保留通用正投影术语。'); spatialRender(); }
+function labTab(tab) { if (!['build', 'reverse', 'net', 'section', 'challenge'].includes(tab)) return; if (spatialState.tab === 'challenge' && tab !== 'challenge') labChallengeStopForLeave(); if (spatialState.tab === 'net' && tab !== 'net') spNetStop(); if (tab === 'section') labSectionEnsure(); if (tab === 'challenge') labChallengeEnsure(); if (tab !== 'build') spatialState.ray = null; spatialState.tab = tab; spatialRender(); }
 function labView() {
   mode = 7;
   if (!spatialState.ready) {

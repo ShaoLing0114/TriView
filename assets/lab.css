@@ -59,6 +59,7 @@
 .sp-face-zp{fill:#92ddd0}.sp-face-ym{fill:#44afa5}.sp-face-xp{fill:#277f93}.sp-face-xm{fill:#3d9fac}.sp-face-yp{fill:#3e98a8}.sp-face-zm{fill:#5ca7b5}
 .sp-face:hover{filter:brightness(1.08)}
 .sp-face.selected{fill:#ffc36b;stroke:#6a3e0f;stroke-width:2.15}
+.sp-face.ray{fill:#70c8fa;stroke:#07508c;stroke-width:2.8}
 .sp-ground line{stroke:#a8cbc4;stroke-width:.75;opacity:.72}
 .sp-zoombar{position:absolute;right:12px;bottom:11px;display:flex;gap:4px}
 .sp-zoombar button{width:31px;height:29px;border:1px solid #c7ddd6;border-radius:7px;background:rgba(255,255,255,.92);color:#265d5e;font-size:12px;font-weight:700}
@@ -73,9 +74,10 @@
 .sp-vc-head strong{display:block;font-size:12px;color:#164950;font-weight:750}
 .sp-vc-head small{display:block;font-size:9px;color:#809596;margin-top:1px}
 .sp-grid{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:2px;max-width:92px;margin:0 auto}
-.sp-cell{display:block;aspect-ratio:1;border-radius:3px;background:#fff;border:1px solid #dce9e5}
+.sp-cell{display:block;aspect-ratio:1;border-radius:3px;background:#fff;border:1px solid #dce9e5;padding:0;margin:0;appearance:none;cursor:pointer}
 .sp-cell.on{background:#d8efea;border-color:#61aca1}
 .sp-cell.hit{background:#ffd393;border-color:#d46c19;outline:2px solid #e38224;outline-offset:1px}
+.sp-cell.rayhit{background:#72d0fc;border-color:#0868a3;outline:2px solid #1685c0;outline-offset:1px}
 .sp-views>.sp-small{margin:10px 2px 9px!important}
 .sp-check{border:1px solid #d6e5e0;border-radius:11px;padding:10px 11px;font-size:12px;line-height:1.7;background:#f8fbfa}
 .sp-check strong{display:block;font-size:12.5px;color:#1d5054;margin-bottom:3px}
@@ -365,9 +367,10 @@
 .sp-eng-svg{display:block;width:100%;height:auto;max-height:420px}
 .sp-eng-label{font:700 13px "Segoe UI","Microsoft YaHei",sans-serif;fill:#163e47}
 .sp-eng-caption{font:500 10.5px "Segoe UI","Microsoft YaHei",sans-serif;fill:#688488}
-.sp-eng-cell{fill:#fff;stroke:#dce9e5;stroke-width:1}
+.sp-eng-cell{fill:#fff;stroke:#dce9e5;stroke-width:1;cursor:pointer}
 .sp-eng-cell.on{fill:#d8efea;stroke:#61aca1}
 .sp-eng-cell.hit{fill:#ffd393;stroke:#d46c19;stroke-width:2}
+.sp-eng-cell.rayhit{fill:#70ccfb;stroke:#07508c;stroke-width:2.4}
 .sp-eng-long{stroke:#2a9b8e;stroke-width:1.1;stroke-dasharray:4 4;opacity:.58}
 .sp-eng-high{stroke:#dd8a42;stroke-width:1.1;stroke-dasharray:4 4;opacity:.62}
 .sp-eng-width{fill:none;stroke:#9276ce;stroke-width:1.05;stroke-dasharray:3 4;opacity:.55}

@@ -47,6 +47,12 @@
 .ai-drop em{font-style:normal;font-size:10.5px;letter-spacing:.08em;color:#91a5a6;margin-top:3px}
 .ai-privacy{font-size:11.5px;line-height:1.7;color:#788d8f;border-top:1px solid #e7efec;padding-top:12px}
 .ai-privacy b{color:#496d70;font-weight:700}
+.ai-geo-note{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding:9px 12px;border:1px solid #b8ddd2;border-left:4px solid #198d80;border-radius:10px;background:#f0faf6;color:#365f61;font-size:12px;line-height:1.7}
+.ai-geo-note b{display:block;color:#115e57;font-size:12.5px}
+.ai-geo-note span{display:block;color:#587679;font-size:11px}
+.ai-geo-note button{flex:none;border:1px solid #bddbd0;border-radius:8px;background:#fff;color:#18685f;font-size:11px;font-weight:650;padding:5px 9px}
+.sp-ai-handoff{background:#e7f6f1!important;border-color:#9dcec2!important;color:#0b6a61!important}
+@media(max-width:760px){.ai-geo-note{align-items:flex-start;flex-wrap:wrap}.ai-geo-note button{margin-left:0}}
 
 /* 主区：任务、对话、输入 */
 .ai-modebar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid #e8efec;background:#fff}
