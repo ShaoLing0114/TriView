@@ -337,12 +337,58 @@
 .chal-history td b{color:#0c7165;font-size:13px}
 .chal-history .sp-btn{padding:5px 9px;font-size:11px}
 .chal-historywrap{max-height:222px;overflow:auto}
+/* 首次进入学段选择 */
+.sp-gate{max-width:980px;margin:26px auto 38px;padding:30px 30px 25px;border:1px solid #d5e5df;border-radius:22px;background:#fff;box-shadow:0 22px 55px -38px rgba(13,53,58,.42)}
+.sp-gate-copy h1{font-size:34px;margin:5px 0 8px;color:#0e3239;font-weight:800;line-height:1.3}
+.sp-gate-copy p{font-size:14px;line-height:1.85;color:#567478;max-width:760px;margin:0}
+.sp-gate-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:22px 0 15px}
+.sp-gate-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-height:172px;border:1.5px solid #d4e3de;border-radius:16px;background:#fbfdfc;padding:15px 15px 13px;color:#2a5559;transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+.sp-gate-card:hover{transform:translateY(-3px);border-color:#5fb6a7;box-shadow:0 17px 28px -24px #164d55;background:#f6fcfa}
+.sp-gate-card.grade-primary{background:#f5fbf4;border-color:#cce2c0}.sp-gate-card.grade-junior{background:#f4fafb;border-color:#c6dfe4}.sp-gate-card.grade-high{background:#fbf9f4;border-color:#e5dcc4}.sp-gate-card.grade-university{background:#f1f9f6;border-color:#b5dcd0}
+.sp-gate-mark{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;background:#e0f2ec;color:#0b746b;font-weight:800;font-size:16px;margin-bottom:9px}
+.sp-gate-card.grade-primary .sp-gate-mark{background:#dff0d7;color:#3b783b}.sp-gate-card.grade-high .sp-gate-mark{background:#f4ead0;color:#8a6426}.sp-gate-card.grade-junior .sp-gate-mark{background:#dcedf1;color:#286b78}
+.sp-gate-card strong{display:block;font-size:18px;color:#123b42;font-weight:790;line-height:1.45}
+.sp-gate-card small{display:block;font-size:11.5px;line-height:1.7;color:#657f82;margin-top:4px;flex:1}
+.sp-gate-card em{font-style:normal;font-size:11px;font-weight:700;color:#0b776c;margin-top:9px}
+.sp-gate-note{font-size:11px;line-height:1.75;color:#7e9596;margin:0;padding-top:10px;border-top:1px dashed #d7e6e1}
+/* 大学第一角画法标准三视图 */
+.sp-builder.engineering-layout{grid-template-columns:222px minmax(0,1fr);grid-template-areas:"controls stage" "views views"}
+.sp-builder.engineering-layout .sp-canvas .sp-svg{height:480px}
+.sp-eng-views{width:100%}
+.sp-eng-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.sp-eng-head h3 small{display:inline;margin-left:7px;font-weight:500;color:#7d9495;font-size:11px}
+.sp-guide-toggle{flex:none;border:1px solid #bedbd2;border-radius:9px;background:#f1faf6;color:#146b61;font-size:11.5px;font-weight:700;padding:6px 10px}
+.sp-guide-toggle:hover{background:#fff;border-color:#69b5a6}
+.sp-guide-toggle.on{background:#0b7b72;border-color:#0b7b72;color:#fff}
+.sp-eng-layout{display:grid;grid-template-columns:minmax(0,575px) minmax(260px,1fr);gap:19px;align-items:center;margin-top:4px}
+.sp-eng-figure{border:1px solid #d9e8e2;border-radius:12px;background:#fbfdfc;padding:3px 5px 2px}
+.sp-eng-svg{display:block;width:100%;height:auto;max-height:420px}
+.sp-eng-label{font:700 13px "Segoe UI","Microsoft YaHei",sans-serif;fill:#163e47}
+.sp-eng-caption{font:500 10.5px "Segoe UI","Microsoft YaHei",sans-serif;fill:#688488}
+.sp-eng-cell{fill:#fff;stroke:#dce9e5;stroke-width:1}
+.sp-eng-cell.on{fill:#d8efea;stroke:#61aca1}
+.sp-eng-cell.hit{fill:#ffd393;stroke:#d46c19;stroke-width:2}
+.sp-eng-long{stroke:#2a9b8e;stroke-width:1.1;stroke-dasharray:4 4;opacity:.58}
+.sp-eng-high{stroke:#dd8a42;stroke-width:1.1;stroke-dasharray:4 4;opacity:.62}
+.sp-eng-width{fill:none;stroke:#9276ce;stroke-width:1.05;stroke-dasharray:3 4;opacity:.55}
+.sp-eng-notes{display:flex;flex-direction:column;gap:7px}
+.sp-eng-rule{display:grid;grid-template-columns:62px 1fr;gap:8px;align-items:center;border:1px solid #dce9e4;border-radius:9px;padding:7px 9px;background:#f8fbfa;font-size:11.5px;line-height:1.65;color:#587579}
+.sp-eng-rule b{font-size:12px;font-weight:750}
+.sp-eng-rule.long{border-left:3px solid #2a9b8e}.sp-eng-rule.long b{color:#0b766b}
+.sp-eng-rule.high{border-left:3px solid #dd8a42}.sp-eng-rule.high b{color:#98541d}
+.sp-eng-rule.width{border-left:3px solid #9276ce}.sp-eng-rule.width b{color:#674b9d}
+.sp-eng-notes>.sp-small{margin:2px 0 0!important;line-height:1.72}
+.sp-legacy-cards{display:none!important}
+/* 移动端固定三视图小窗（只在窄屏显示） */
+.sp-mobile-views{display:none}
+.sp-mobile-spacer{display:none}
 @media(max-width:1080px){
   .sp-hero h1{font-size:29px}
   .sp-builder{grid-template-columns:226px minmax(0,1fr);grid-template-areas:"controls stage" "views views"}
   .sp-views .sp-viewcards{max-width:360px}
   .sp-viewcards{max-width:360px}
   .sp-grades{max-width:100%}
+  .sp-eng-layout{grid-template-columns:minmax(0,520px) minmax(230px,1fr);gap:12px}
 }
 @media(max-width:760px){
   .sp-page{padding-top:15px}
@@ -354,6 +400,13 @@
   .sp-tabs{gap:1px}
   .sp-tabs>button{padding:9px 10px 12px;font-size:13px}
   .sp-builder{grid-template-columns:1fr;grid-template-areas:"stage" "controls" "views"}
+  .sp-builder.engineering-layout{grid-template-columns:1fr;grid-template-areas:"stage" "controls" "views"}
+  .sp-eng-layout{grid-template-columns:1fr;gap:8px}
+  .sp-eng-figure{max-width:500px;width:100%;margin:0 auto}
+  .sp-gate{padding:22px 18px 18px;margin-top:15px}
+  .sp-gate-copy h1{font-size:28px}
+  .sp-gate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sp-gate-card{min-height:150px;padding:13px 12px}
   .sp-controls{display:grid;grid-template-columns:1fr 1fr;gap:0 11px;align-items:start}
   .sp-controls h3,.sp-controls .sp-instruction,.sp-controls .sp-switch{grid-column:1/-1}
   .sp-controls h4{margin-top:8px}
@@ -394,6 +447,22 @@
   .chal-result h2{font-size:32px}
   .sp-workspacebar{align-items:flex-start}
   .sp-wsaveractions{margin-left:0;width:100%}
+  .sp-mobile-views{display:block;position:fixed;z-index:95;right:10px;bottom:calc(68px + env(safe-area-inset-bottom,0px));width:min(324px,calc(100vw - 20px));border:1px solid #bcdbd1;border-radius:14px;background:rgba(250,253,252,.97);box-shadow:0 12px 34px -16px rgba(12,55,59,.48);padding:6px 7px 7px;backdrop-filter:blur(7px)}
+  .sp-builder.engineering-layout .sp-canvas .sp-svg{height:auto}
+  .sp-mobile-views.collapsed{width:auto;padding:5px 7px}
+  .sp-mv-head{display:flex;align-items:center;gap:6px;line-height:1.4;padding:0 2px 4px}
+  .sp-mv-head strong{font-size:11.5px;color:#124f53;font-weight:750}
+  .sp-mv-head span{font-size:9.5px;color:#789091;flex:1}
+  .sp-mv-head button{border:1px solid #c5dbd4;border-radius:6px;background:#fff;color:#1b6560;font-size:10px;font-weight:650;padding:4px 7px}
+  .sp-mv-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .sp-mobile-views .sp-viewcard{padding:4px 3px 5px;background:#fff;border-radius:8px;min-width:0}
+  .sp-mobile-views .sp-vc-head{margin-bottom:3px}
+  .sp-mobile-views .sp-vc-head strong{font-size:10px}
+  .sp-mobile-views .sp-vc-head small{font-size:8px;margin-top:0}
+  .sp-mobile-views .sp-grid{max-width:62px;gap:1px}
+  .sp-mobile-views .sp-cell{border-radius:2px}
+  .sp-mobile-spacer{display:block;height:134px}
+  .sp-mobile-views.collapsed+.sp-mobile-spacer{height:82px}
 }
 @media(max-width:420px){
   .sp-candidates{grid-template-columns:1fr}

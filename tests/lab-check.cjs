@@ -22,6 +22,7 @@ assert.equal(L.add(L.clone(stair), 0, 0, 1), true); assert.equal(L.add(L.clone(s
 assert.equal(JSON.stringify(filled(stair, 'front')), JSON.stringify([[0, 0, 0], [0, 1, 0], [1, 1, 1]]));
 assert.equal(JSON.stringify(filled(stair, 'top')), JSON.stringify([[0, 0, 0], [0, 1, 1], [1, 1, 0]]));
 assert.equal(JSON.stringify(filled(stair, 'right')), JSON.stringify([[0, 0, 0], [1, 1, 0], [1, 1, 0]]));
+assert.equal(JSON.stringify(filled(stair, 'left')), JSON.stringify(filled(stair, 'right').map(row => row.slice().reverse())));
 assert.equal(L.floatingCells([{ x: 0, y: 0, z: 1 }]).length, 1);
 let broken = L.normalize([{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }]); L.remove(broken, 0, 0, 0); assert.equal(L.connected(broken), false);
 
